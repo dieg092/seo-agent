@@ -8,7 +8,7 @@
   <array><string>/Users/diego/Projects/production/miwebdeboda/seo-agent/node_modules/.bin/tsx</string><string>scripts/communities-tick.ts</string></array>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string><key>HOME</key><string>/Users/diego</string></dict>
-  <key>StartInterval</key><integer>1800</integer>
+  <key>StartCalendarInterval</key><array><dict><key>Minute</key><integer>1</integer></dict><dict><key>Minute</key><integer>31</integer></dict></array>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>/Users/diego/Library/Logs/comunidades.log</string>
   <key>StandardErrorPath</key><string>/Users/diego/Library/Logs/comunidades.log</string>

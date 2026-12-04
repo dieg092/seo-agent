@@ -1,5 +1,5 @@
 // scripts/seo-repair.ts
-// Pasada del supervisor de autorreparación (LaunchAgent com.miwebdeboda.seo-repair, cada 5 min).
+// Pasada del supervisor de autorreparación (LaunchAgent com.miwebdeboda.seo-repair, a los :02 y :32, junto a seo-tick y seo-bridge para que Neon despierte una sola vez).
 // Ver src/repair/supervisor.ts. Interruptor: si existe ~/.seo-repair/OFF no hace nada.
 // Uso manual: tsx scripts/seo-repair.ts [--no-repair]   (--no-repair: solo ingesta y verificación)
 import { execFileSync } from "node:child_process";
