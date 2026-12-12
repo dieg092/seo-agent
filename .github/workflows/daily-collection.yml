@@ -30,6 +30,10 @@ jobs:
       PRIVATE_PROBE_URLS: ${{ vars.PRIVATE_PROBE_URLS }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      # Growth OS: clave rk_ de Stripe solo lectura (sin ella el paso no hace nada) y tope de pérdida firmado en céntimos.
+      STRIPE_LEDGER_KEY: ${{ secrets.STRIPE_LEDGER_KEY }}
+      GROWTH_LOSS_CAP_CENTS: ${{ vars.GROWTH_LOSS_CAP_CENTS }}
+      GROWTH_POLICY_EXPIRES: ${{ vars.GROWTH_POLICY_EXPIRES }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v6
@@ -78,6 +82,9 @@ jobs:
       - id: collect-agent-readiness
         run: pnpm collect:agent-readiness
         continue-on-error: true
+      - id: collect-stripe-ledger
+        run: pnpm collect:stripe-ledger
+        continue-on-error: true
       - id: prioritize
         run: pnpm prioritize
       # Freno automático (§14): salta solo, se rearma a mano con pnpm seo:switch rearm.
@@ -88,7 +95,7 @@ jobs:
       # en el Mac con gh (src/githubJobs), sin PAT en Actions.
       - name: Report workflow health
         if: always()
-        run: pnpm exec tsx scripts/report-workflow-health.ts "daily-collection" "${{ steps.collect-gsc.outcome }},${{ steps.collect-gsc-full.outcome }},${{ steps.collect-ga4.outcome }},${{ steps.collect-url-inspection.outcome }},${{ steps.audit-sitemap.outcome }},${{ steps.audit-production.outcome }},${{ steps.audit-robots.outcome }},${{ steps.audit-structured-data.outcome }},${{ steps.audit-performance.outcome }},${{ steps.collect-agent-readiness.outcome }},${{ steps.prioritize.outcome }},${{ steps.evaluate-brake.outcome }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: pnpm exec tsx scripts/report-workflow-health.ts "daily-collection" "${{ steps.collect-gsc.outcome }},${{ steps.collect-gsc-full.outcome }},${{ steps.collect-ga4.outcome }},${{ steps.collect-url-inspection.outcome }},${{ steps.audit-sitemap.outcome }},${{ steps.audit-production.outcome }},${{ steps.audit-robots.outcome }},${{ steps.audit-structured-data.outcome }},${{ steps.audit-performance.outcome }},${{ steps.collect-agent-readiness.outcome }},${{ steps.collect-stripe-ledger.outcome }},${{ steps.prioritize.outcome }},${{ steps.evaluate-brake.outcome }}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       # Uses job.status (not individual step outcomes) so a run is reported
       # even if it dies before "Report workflow health" — e.g. pnpm install

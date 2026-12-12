@@ -973,3 +973,48 @@ model CommunityControl {
 
   @@schema("seo_agent")
 }
+
+// Growth OS · libro mínimo (docs/growth). Movimientos del saldo de Stripe con
+// su categoría de la taxonomía financiera; sin descripciones ni datos de cliente.
+model GrowthLedgerEntry {
+  id          String   @id // txn_… de Stripe
+  category    String // venta | comision | reembolso | contracargo | transferencia | ajuste
+  stripeType  String
+  amountCents Int
+  feeCents    Int
+  netCents    Int
+  currency    String
+  occurredAt  DateTime
+  availableOn DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([occurredAt])
+  @@schema("seo_agent")
+}
+
+// Foto diaria (día de Madrid) del saldo y de la caja disponible para Ads.
+model GrowthBalanceSnapshot {
+  day            String   @id // YYYY-MM-DD Europe/Madrid
+  availableCents Int
+  pendingCents   Int
+  reservedCents  Int
+  liquidCents    Int // ingreso neto de Stripe acumulado − reservas − gasto en Ads
+  adSpendCents   Int      @default(0)
+  lossCapCents   Int
+  stakeCents     Int // lo que aún se puede arriesgar en Ads hoy
+  createdAt      DateTime @default(now())
+
+  @@schema("seo_agent")
+}
+
+// Reservas que se apartan de la caja (IVA, costes fijos…). Hoy ninguna.
+model GrowthReserve {
+  id          String   @id @default(cuid())
+  label       String
+  amountCents Int
+  active      Boolean  @default(true)
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@schema("seo_agent")
+}
