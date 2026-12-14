@@ -66,12 +66,13 @@ export async function collectStripeLedger(deps: {
   const balance = (await deps.get("/balance")) as { available: BalanceAmount[]; pending: BalanceAmount[] };
   const sumEur = (xs: BalanceAmount[]) => xs.filter((x) => x.currency === "eur").reduce((s, x) => s + x.amount, 0);
   const reserved = await prisma.growthReserve.aggregate({ where: { active: true }, _sum: { amountCents: true } });
+  const adSpend = await prisma.growthAdSpend.aggregate({ _sum: { costCents: true } });
   // La caja se calcula con lo leído hoy de Stripe (historial completo), no con la tabla.
   const bankroll = computeBankroll({
     entries,
     now,
     reservedCents: reserved._sum.amountCents ?? 0,
-    adSpendCents: 0, // Google Ads aún sin cuenta: se sumará el gasto real cuando exista
+    adSpendCents: adSpend._sum.costCents ?? 0,
     lossCapCents: deps.lossCapCents ?? 0,
   });
 

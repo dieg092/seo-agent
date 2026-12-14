@@ -11,6 +11,7 @@ const DAY = "2000-01-31";
 async function cleanup() {
   await prisma.growthLedgerEntry.deleteMany({ where: { id: { startsWith: "txn_test_ledger_" } } });
   await prisma.growthBalanceSnapshot.deleteMany({ where: { day: { startsWith: "2000-" } } });
+  await prisma.growthAdSpend.deleteMany({ where: { day: { startsWith: "2000-" } } });
 }
 before(cleanup);
 after(async () => {
@@ -80,4 +81,13 @@ test("si el aviso falla no guarda los movimientos, para avisar al día siguiente
   const stripe = fakeStripe([txn("z", "refund", -500, 946_100_000)]);
   await assert.rejects(collectStripeLedger({ get: stripe.get, now: NOW, notify: async () => { throw new Error("telegram caído"); } }));
   assert.equal(await prisma.growthLedgerEntry.count({ where: { id: "txn_test_ledger_z" } }), 0);
+});
+
+test("resta el gasto en Ads de la caja y de lo que queda por arriesgar", async () => {
+  await prisma.growthAdSpend.create({ data: { day: "2000-01-15", costCents: 1200 } });
+  const stripe = fakeStripe([txn("s", "charge", 11703, 946_200_000)]);
+  const r = await collectStripeLedger({ get: stripe.get, now: NOW, lossCapCents: 5000, notify: async () => {} });
+  const snap = await prisma.growthBalanceSnapshot.findUniqueOrThrow({ where: { day: DAY } });
+  assert.equal(snap.adSpendCents, 1200);
+  assert.equal(r.stakeCents, Math.min(5000 - 1200, r.liquidCents));
 });

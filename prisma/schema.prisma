@@ -1007,6 +1007,16 @@ model GrowthBalanceSnapshot {
   @@schema("seo_agent")
 }
 
+// Gasto en Google Ads por día (Europe/Madrid), IVA incluido. Lo escribe el
+// trabajo local de Ads del fundador; el libro lo resta de la caja y del tope.
+model GrowthAdSpend {
+  day       String   @id // YYYY-MM-DD Europe/Madrid
+  costCents Int
+  updatedAt DateTime @updatedAt
+
+  @@schema("seo_agent")
+}
+
 // Reservas que se apartan de la caja (IVA, costes fijos…). Hoy ninguna.
 model GrowthReserve {
   id          String   @id @default(cuid())
