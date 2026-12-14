@@ -37,6 +37,14 @@ def env_file(path):
             out[k] = v.strip().strip('"').strip("'")
     return out
 
+def _host(url):
+    return url.split("@")[-1].split("/")[0].replace("-pooler", "")
+
+
+# Referencia de producción: la URL de solo lectura del embudo que usa seo-agent.
+PROD_REF = env_file(os.path.expanduser("~/Projects/production/miwebdeboda/seo-agent/.env"))["APP_FUNNEL_DATABASE_URL"]
+
+
 
 def load_queue():
     try:
@@ -61,7 +69,7 @@ def save_queue(q):
 ads_env = env_file(f"{CFG}/google-ads.env")
 db_url = env_file(os.path.expanduser(
     "~/Projects/production/miwebdeboda/wedding-invite-2/.env"))["BLOG_PHOTOS_DATABASE_URL"]  # producción
-if "ep-patient-voice" not in db_url:
+if _host(db_url) != _host(PROD_REF):
     sys.exit("la URL no es la de producción; aborto")
 
 SQL = """

@@ -47,6 +47,14 @@ def env_file(path):
             out[k] = v.strip().strip('"').strip("'")
     return out
 
+def _host(url):
+    return url.split("@")[-1].split("/")[0].replace("-pooler", "")
+
+
+# Referencia de producción: la URL de solo lectura del embudo que usa seo-agent.
+PROD_REF = env_file(os.path.expanduser("~/Projects/production/miwebdeboda/seo-agent/.env"))["APP_FUNNEL_DATABASE_URL"]
+
+
 
 SEO_ENV = env_file(f"{SEO}/.env")
 
@@ -93,7 +101,7 @@ def seo_db():
 
 def web_db_readonly():
     url = env_file(WEB_ENV)["BLOG_PHOTOS_DATABASE_URL"]  # producción, a propósito
-    if "ep-patient-voice" not in url:
+    if _host(url) != _host(PROD_REF):
         raise RuntimeError("la URL de la web no es la de producción")
     conn = psycopg.connect(url.split("?")[0], sslmode="require", autocommit=True)
     conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
