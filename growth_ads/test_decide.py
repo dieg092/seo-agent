@@ -2,8 +2,8 @@
 import unittest
 from datetime import date
 
-from growth_ads.decide import (CycleResult, Policy, guard, negatives_to_add, next_cycle,
-                               policy_reminder, relevant_share)
+from growth_ads.decide import (CycleResult, Policy, guard, negatives_to_add, net_loss, net_of_fees,
+                               next_cycle, policy_reminder, relevant_share, stake)
 
 TODAY = date(2027, 1, 20)
 POL = Policy(cap_cents=5000, expires=date(2027, 3, 14))
@@ -25,6 +25,24 @@ class Guard(unittest.TestCase):
         self.assertIn("90 días", guard(Policy(5000, date(2028, 1, 1)), 0, TODAY, kill_switch=False))
         self.assertIn("firmada", guard(Policy(0, None), 0, TODAY, kill_switch=False))
         self.assertIsNone(guard(POL, 4999, TODAY, kill_switch=False))
+
+
+class Bankroll(unittest.TestCase):
+    def test_las_ventas_compensan_el_gasto(self):
+        self.assertEqual(net_loss(4000, 0), 4000)
+        self.assertEqual(net_loss(4000, net_of_fees(4900)), 0)  # una boda de 49 € cubre 40 € de gasto
+        self.assertEqual(net_of_fees(4900), 4728)
+
+    def test_tope_por_perdida_neta(self):
+        self.assertIsNone(guard(POL, net_loss(9000, 4728 * 2), TODAY, kill_switch=False))
+        self.assertIn("pérdida", guard(POL, net_loss(6000, 0), TODAY, kill_switch=False))
+
+    def test_inversion_segun_caja(self):
+        self.assertEqual(stake(5000, 0, 25829), 5000)    # caja grande: manda el tope
+        self.assertEqual(stake(5000, 0, 10000), 2000)    # caja pequeña: 20 % de la caja
+        self.assertEqual(stake(5000, 0, 60000), 5000)
+        self.assertEqual(stake(5000, 4500, 60000), 500)  # cerca del tope de pérdida
+        self.assertEqual(stake(5000, 0, -100), 0)
 
 
 class Terms(unittest.TestCase):

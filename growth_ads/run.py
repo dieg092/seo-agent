@@ -224,12 +224,34 @@ def total_spend_cents() -> int:
         return conn.execute('SELECT COALESCE(SUM("costCents"),0) FROM seo_agent."GrowthAdSpend"').fetchone()[0]
 
 
-def stake_cents(policy, spent) -> int:
-    """Margen bajo el tope, limitado por la caja libre del último cierre del libro."""
+def liquid_cents() -> int:
+    """Caja libre (bankroll) del último cierre del libro: ingresos netos − reservas − Ads."""
     with seo_db() as conn:
         row = conn.execute('SELECT "liquidCents" FROM seo_agent."GrowthBalanceSnapshot" ORDER BY day DESC LIMIT 1').fetchone()
-    liquid = row[0] if row else 0
-    return max(0, min(policy.cap_cents - spent, liquid))
+    return row[0] if row else 0
+
+
+def ad_revenue_net_cents(state) -> int:
+    """Lo cobrado (neto de comisión estimada) por bodas que llegaron de un anuncio.
+    Si producción no responde se usa el último valor leído; nunca se inventa."""
+    try:
+        with web_db_readonly() as conn:
+            amounts = [r[0] or 0 for r in conn.execute(
+                'SELECT e."amountCents" FROM "WeddingFunnelEvent" e JOIN "WeddingPage" w ON w.id = e."weddingPageId" '
+                'JOIN "UserAcquisition" a ON a."userId" = w."userId" '
+                "WHERE e.type = 'pago' AND e.\"voidedAt\" IS NULL AND a.\"adClickId\" IS NOT NULL "
+                'AND e."occurredAt" > a."adClickAt"').fetchall()]
+        state["ad_revenue_net"] = sum(decide.net_of_fees(a) for a in amounts)
+    except Exception:
+        traceback.print_exc()
+    return state.get("ad_revenue_net", 0)
+
+
+def money(ads, state):
+    """(gasto con IVA, ingreso neto de Ads, pérdida neta)."""
+    spent = max(total_spend_cents(), live_spend_cents(ads))
+    revenue = ad_revenue_net_cents(state)
+    return spent, revenue, decide.net_loss(spent, revenue)
 
 
 def ad_outcomes(since: date, until: date | None = None):
@@ -283,11 +305,11 @@ def sync_spend(ads):
 def hourly(ads, state, policy, today):
     """Guarda. Devuelve (gasto, motivo de bloqueo o None)."""
     try:
-        spent = max(total_spend_cents(), live_spend_cents(ads))
+        spent, _, loss = money(ads, state)
     except Exception as e:  # sin dato de gasto fiable no se sigue gastando
         spent, why = None, f"no puedo comprobar el gasto ({type(e).__name__})"
     else:
-        why = decide.guard(policy, spent, today, os.path.exists(KILL))
+        why = decide.guard(policy, loss, today, os.path.exists(KILL))
     if why:
         n = ads.pause_all()
         if n:
@@ -332,8 +354,8 @@ def daily(ads, state, policy, today, blocked):
                               spent_cents=current["cost_cents"], relevant_share=share,
                               measurement_ok=measurement_ok, ad_purchases=paid_cur)
     _, paid_all = ad_outcomes(cycles[0]["start"])
-    spent = max(total_spend_cents(), live_spend_cents(ads))  # releído tras sincronizar
-    nc, why = decide.next_cycle(prev, policy, stake_cents(policy, spent), today, paid_all)
+    _, _, loss = money(ads, state)  # releído tras sincronizar
+    nc, why = decide.next_cycle(prev, policy, decide.stake(policy.cap_cents, loss, liquid_cents()), today, paid_all)
     if nc is None:
         if today > current["end"]:
             telegram(f"⏸️ <b>Growth · Ads</b>\nNo abro el ciclo {current['n'] + 1}: {why}.", state, f"nocycle-{why}")
@@ -349,7 +371,9 @@ def daily(ads, state, policy, today, blocked):
              f"{share:.0%} en búsquedas pertinentes.", state, f"cycle-{nc.number}")
 
 
-def weekly(ads, state, policy, today, spent):
+def weekly(ads, state, policy, today):
+    spent, revenue, loss = money(ads, state)
+    liquid = liquid_cents()
     cycles = ads.cycles()
     if not cycles:
         return
@@ -362,9 +386,11 @@ def weekly(ads, state, policy, today, spent):
         "📊 <b>Growth · Ads (semana)</b>\n"
         f"Ciclo {cur['n']} ({cur['status'].lower()}), {cur['start']} → {cur['end']}\n"
         f"Clics 7 días: {clicks}\n"
-        f"Gasto total con IVA: {spent / 100:.2f} € de {policy.cap_cents / 100:.2f} € de tope\n"
+        f"Gasto con IVA: {spent / 100:.2f} € · cobrado por Ads (neto): {revenue / 100:.2f} €\n"
+        f"Pérdida neta: {loss / 100:.2f} € de {policy.cap_cents / 100:.2f} € de tope\n"
+        f"Caja libre: {liquid / 100:.2f} €\n"
         f"Desde Ads: {regs} registro(s), {paid} boda(s) de pago · CAC: {cac}\n"
-        f"Margen para seguir: {stake_cents(policy, spent) / 100:.2f} €",
+        f"Puede jugar en el próximo ciclo: {decide.stake(policy.cap_cents, loss, liquid) / 100:.2f} € con IVA",
         state, "weekly-" + today.isoformat())
 
 
@@ -393,7 +419,7 @@ def main():
         if (state.get("last_daily") != today.isoformat() and now.hour >= 9) or DRY:
             daily(ads, state, policy, today, blocked)
             if today.weekday() == 0 or DRY:
-                weekly(ads, state, policy, today, max(total_spend_cents(), live_spend_cents(ads)))
+                weekly(ads, state, policy, today)
             msg = decide.policy_reminder(policy, today)
             if msg:
                 telegram("🖊️ <b>Growth · Ads</b>\n" + msg, state, "policy")

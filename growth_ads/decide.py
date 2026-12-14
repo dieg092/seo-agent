@@ -6,7 +6,10 @@ Política (docs/growth, consenso con OpenAI de 2026-12-11):
 - Ciclo 1 <= 20 €; ciclo 2 <= 30 € solo si la medición funcionó y los términos
   de búsqueda eran pertinentes; después, como mucho +20 % por ciclo y solo con
   pruebas positivas (una boda de pago desde Ads) o 60 días de madurez.
-- Nunca se arriesga más de lo que queda bajo el tope (stake).
+- Lo que entra compensa lo que sale: el tope es de pérdida NETA (gasto en Ads
+  con IVA menos lo cobrado por bodas que llegaron de un anuncio).
+- Cada ciclo invierte como mucho una fracción de la caja libre (bankroll), que
+  crece con cada venta y baja con cada gasto.
 """
 from __future__ import annotations
 
@@ -27,6 +30,23 @@ MATURITY_DAYS = 60
 POLICY_MAX_CAP_CENTS = 5000  # lo que firmó el fundador; más exige cambiar este código
 POLICY_MAX_DAYS = 91
 VAT = 1.21  # el tope y el margen van con IVA; el presupuesto de Google, sin él
+BANKROLL_FRACTION = 0.2  # parte de la caja libre que se puede jugar en un ciclo
+STRIPE_FEE_PCT, STRIPE_FEE_FIXED = 0.03, 25  # estimación prudente (por encima de la real)
+
+
+def net_of_fees(amount_cents: int) -> int:
+    return max(0, int(amount_cents * (1 - STRIPE_FEE_PCT)) - STRIPE_FEE_FIXED)
+
+
+def net_loss(ad_spend_cents: int, ad_revenue_net_cents: int) -> int:
+    """Pérdida neta de Ads: gasto con IVA menos lo cobrado por bodas de anuncio."""
+    return max(0, ad_spend_cents - ad_revenue_net_cents)
+
+
+def stake(cap_cents: int, loss_cents: int, liquid_cents: int) -> int:
+    """Cuánto se puede jugar ahora (con IVA): lo que queda bajo el tope de pérdida,
+    limitado por una fracción de la caja libre."""
+    return max(0, min(cap_cents - loss_cents, int(max(0, liquid_cents) * BANKROLL_FRACTION)))
 
 
 def is_relevant(term: str) -> bool:
@@ -72,14 +92,14 @@ class Policy:
         return self.problem(today) is None
 
 
-def guard(policy: Policy, spent_cents: int, today: date, kill_switch: bool) -> str | None:
-    """Motivo para pausar todo, o None si se puede seguir."""
+def guard(policy: Policy, loss_cents: int, today: date, kill_switch: bool) -> str | None:
+    """Motivo para pausar todo, o None si se puede seguir. loss_cents = pérdida neta."""
     if kill_switch:
         return "interruptor de emergencia ~/.growth/OFF activado"
     if policy.problem(today):
         return policy.problem(today)
-    if spent_cents >= policy.cap_cents:
-        return f"el gasto ({spent_cents / 100:.2f} €) llegó al tope ({policy.cap_cents / 100:.2f} €)"
+    if loss_cents >= policy.cap_cents:
+        return f"la pérdida neta ({loss_cents / 100:.2f} €) llegó al tope ({policy.cap_cents / 100:.2f} €)"
     return None
 
 
