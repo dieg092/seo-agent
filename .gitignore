@@ -11,3 +11,4 @@ weekly-report.md
 
 # Growth OS: cifras de negocio y del banco; el repo es público, se quedan en local.
 docs/growth/
+__pycache__/
