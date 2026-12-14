@@ -7,7 +7,8 @@ KEYWORDS = [("web de boda", "EXACT"), ("web de boda", "PHRASE"), ("pagina web de
             ("crear web de boda", "PHRASE"), ("web de boda gratis", "PHRASE"), ("pagina web boda", "PHRASE"),
             ("hacer web de boda", "PHRASE")]
 BASE_NEGATIVES = ["trabajo", "empleo", "curso", "wordpress", "plantilla word", "bodas.net", "bodas net",
-                  "zankyou", "joy", "nupcio", "descargar", "imprimir", "invitaciones papel"]
+                  "zankyou", "joy", "nupcio", "descargar", "imprimir", "invitaciones papel",
+                  "miwebdeboda"]  # la marca ya llega gratis por orgánico
 HEADLINES = ["Web de boda gratis", "miwebdeboda.com", "Cread vuestra web de boda", "Confirmaciones en un panel",
              "Sobre animado y sello de lacre", "Alergias, menús y autobuses", "Sin caducidad, pago único",
              "Publicadla gratis hoy", "Plantillas en acuarela", "Seis idiomas para invitados", "Premium desde 49 €"]

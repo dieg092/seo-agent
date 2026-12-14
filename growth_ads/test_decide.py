@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 
 from growth_ads.decide import (CycleResult, Policy, guard, negatives_to_add, net_loss, net_of_fees,
-                               next_cycle, policy_reminder, relevant_share, stake)
+                               next_cycle, policy_reminder, relevant_share, stake, expected_roi)
 
 TODAY = date(2027, 1, 20)
 POL = Policy(cap_cents=5000, expires=date(2027, 3, 14))
@@ -43,6 +43,25 @@ class Bankroll(unittest.TestCase):
         self.assertEqual(stake(5000, 0, 60000), 5000)
         self.assertEqual(stake(5000, 4500, 60000), 500)  # cerca del tope de pérdida
         self.assertEqual(stake(5000, 0, -100), 0)
+
+
+class Roi(unittest.TestCase):
+    def test_juzga_por_registros_con_lo_organico_de_partida(self):
+        # 71 registros orgánicos, 2 de pago; 20 € gastados, 4 registros desde Ads
+        roi = expected_roi(2000, 4, 0, 71, 2, 4700)
+        self.assertTrue(0.25 < roi < 1)  # ~0,57: no se paga aún, pero se sigue aprendiendo
+        self.assertGreater(expected_roi(2000, 4, 1, 71, 2, 4700), 2.3)  # una venta real ya paga el ciclo
+        self.assertIsNone(expected_roi(0, 0, 0, 71, 2, 4700))
+
+    def test_para_si_no_rinde_ni_para_aprender(self):
+        c, why = next_cycle(prev(clicks=40, roi=0.1), POL, 3630, TODAY, 0)
+        self.assertIsNone(c)
+        self.assertIn("registro a pago", why)
+        self.assertIsNotNone(next_cycle(prev(clicks=10, roi=0.1), POL, 3630, TODAY, 0)[0])  # pocos datos: sigue aprendiendo
+
+    def test_ciclo_3_si_los_registros_ya_lo_pagan(self):
+        p2 = prev(number=2, budget_cents=3000, spent_cents=3000, roi=1.4)
+        self.assertEqual(next_cycle(p2, POL, 9999, TODAY, ever_ad_purchases=0)[0].budget_cents, 3600)
 
 
 class Terms(unittest.TestCase):

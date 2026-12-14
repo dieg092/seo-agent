@@ -36,6 +36,7 @@ WEB_ENV = os.path.expanduser("~/Projects/production/miwebdeboda/wedding-invite-2
 STATE_PATH = os.path.expanduser("~/.local/share/miwebdeboda-growth/state.json")
 KILL = os.path.expanduser("~/.growth/OFF")
 VAT = 1.21  # Google factura IVA encima y hoy no se recupera
+PREMIUM_CENTS = 4900  # precio de entrada de Premium
 
 
 def env_file(path):
@@ -247,6 +248,34 @@ def ad_revenue_net_cents(state) -> int:
     return state.get("ad_revenue_net", 0)
 
 
+def organic_baseline():
+    """Registros y bodas de pago sin clic de anuncio en el último año (con 14 días de
+    margen para que paguen): el punto de partida de la conversión registro→pago."""
+    with web_db_readonly() as conn:
+        return conn.execute(
+            'WITH u AS (SELECT u.id FROM "User" u LEFT JOIN "UserAcquisition" a ON a."userId" = u.id '
+            'WHERE a."adClickId" IS NULL AND u."createdAt" > now() - interval \'365 days\' '
+            'AND u."createdAt" < now() - interval \'14 days\') '
+            'SELECT count(*), count(DISTINCT w."userId") FILTER (WHERE e.id IS NOT NULL) FROM u '
+            'LEFT JOIN "WeddingPage" w ON w."userId" = u.id '
+            "LEFT JOIN \"WeddingFunnelEvent\" e ON e.\"weddingPageId\" = w.id AND e.type = 'pago' AND e.\"voidedAt\" IS NULL"
+        ).fetchone()
+
+
+def cycle_clicks(ads, cycle):
+    if cycle["start"] > date.today():
+        return 0
+    rows = ads.q(f"SELECT metrics.clicks FROM campaign WHERE campaign.resource_name = '{cycle['rn']}' "
+                 f"AND segments.date BETWEEN '{cycle['start']}' AND '{min(cycle['end'], date.today())}'")
+    return sum(r.metrics.clicks for r in rows)
+
+
+def cycle_roi(cycle, regs, paid):
+    org_regs, org_paid = organic_baseline()
+    return decide.expected_roi(round(cycle["cost_cents"] * VAT), regs, paid, org_regs, org_paid,
+                               decide.net_of_fees(PREMIUM_CENTS))
+
+
 def money(ads, state):
     """(gasto con IVA, ingreso neto de Ads, pérdida neta)."""
     spent = max(total_spend_cents(), live_spend_cents(ads))
@@ -347,12 +376,14 @@ def daily(ads, state, policy, today, blocked):
             return
         state.pop("creating")
     share = decide.relevant_share(ads.search_terms(current["rn"], since=current["start"].isoformat()))
-    _, paid_cur = ad_outcomes(current["start"], current["end"] + timedelta(days=1))
+    regs_cur, paid_cur = ad_outcomes(current["start"], current["end"] + timedelta(days=1))
+    clicks_cur = cycle_clicks(ads, current)
+    roi = cycle_roi(current, regs_cur, paid_cur)
     ok_at = state.get("measurement_ok_at")
     measurement_ok = bool(ok_at) and date.fromisoformat(ok_at) >= today - timedelta(days=1) and not summary.get("rejected")
     prev = decide.CycleResult(number=current["n"], budget_cents=current["budget_cents"], end=current["end"],
                               spent_cents=current["cost_cents"], relevant_share=share,
-                              measurement_ok=measurement_ok, ad_purchases=paid_cur)
+                              measurement_ok=measurement_ok, ad_purchases=paid_cur, clicks=clicks_cur, roi=roi)
     _, paid_all = ad_outcomes(cycles[0]["start"])
     _, _, loss = money(ads, state)  # releído tras sincronizar
     nc, why = decide.next_cycle(prev, policy, decide.stake(policy.cap_cents, loss, liquid_cents()), today, paid_all)
@@ -369,6 +400,10 @@ def daily(ads, state, policy, today, blocked):
     telegram(f"▶️ <b>Growth · Ads</b>\nAbierto el {cycle_name(nc.number)}: {nc.budget_cents / 100:.2f} € (+IVA) del "
              f"{nc.start.isoformat()} al {nc.end.isoformat()}. Ciclo anterior: {current['cost_cents'] / 100:.2f} € gastados, "
              f"{share:.0%} en búsquedas pertinentes.", state, f"cycle-{nc.number}")
+
+
+def _fmt_roi(roi):
+    return "sin gasto aún" if roi is None else f"{roi:.0%} de lo gastado (100 % = se paga solo)"
 
 
 def weekly(ads, state, policy, today):
@@ -390,6 +425,7 @@ def weekly(ads, state, policy, today):
         f"Pérdida neta: {loss / 100:.2f} € de {policy.cap_cents / 100:.2f} € de tope\n"
         f"Caja libre: {liquid / 100:.2f} €\n"
         f"Desde Ads: {regs} registro(s), {paid} boda(s) de pago · CAC: {cac}\n"
+        f"Rendimiento esperado del ciclo: {_fmt_roi(cycle_roi(cur, *ad_outcomes(cur['start'])))}\n"
         f"Puede jugar en el próximo ciclo: {decide.stake(policy.cap_cents, loss, liquid) / 100:.2f} € con IVA",
         state, "weekly-" + today.isoformat())
 

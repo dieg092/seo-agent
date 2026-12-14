@@ -38,6 +38,26 @@ def net_of_fees(amount_cents: int) -> int:
     return max(0, int(amount_cents * (1 - STRIPE_FEE_PCT)) - STRIPE_FEE_FIXED)
 
 
+PRIOR_WEIGHT = 20  # cuánto pesa lo orgánico como punto de partida (en registros equivalentes)
+STOP_ROI = 0.25    # rendimiento esperado por debajo del cual no merece seguir ni para aprender
+MIN_CLICKS_TO_JUDGE = 30
+
+
+def expected_roi(spent_cents: int, ad_signups: int, ad_paid: int, organic_signups: int, organic_paid: int,
+                 net_price_cents: int) -> float | None:
+    """Ingreso esperado por euro gastado. La conversión registro→pago se estima con un
+    modelo beta: parte de lo orgánico (con peso limitado) y se corrige con lo que dé Ads.
+    Así se juzga a los pocos días por los registros, sin esperar a que paguen."""
+    if spent_cents <= 0:
+        return None
+    w = min(1.0, PRIOR_WEIGHT / organic_signups) if organic_signups else 0
+    a = 1 + organic_paid * w + ad_paid
+    b = 1 + (organic_signups - organic_paid) * w + (ad_signups - ad_paid)
+    p_pay = a / (a + b)
+    expected = max(ad_paid, ad_signups * p_pay) * net_price_cents
+    return expected / spent_cents
+
+
 def net_loss(ad_spend_cents: int, ad_revenue_net_cents: int) -> int:
     """Pérdida neta de Ads: gasto con IVA menos lo cobrado por bodas de anuncio."""
     return max(0, ad_spend_cents - ad_revenue_net_cents)
@@ -112,6 +132,8 @@ class CycleResult:
     relevant_share: float | None
     measurement_ok: bool
     ad_purchases: int
+    clicks: int = 0
+    roi: float | None = None  # expected_roi del ciclo
 
 
 @dataclass
@@ -139,12 +161,16 @@ def next_cycle(prev: CycleResult | None, policy: Policy, stake_cents: int, today
             return None, "el ciclo anterior no dejó búsquedas con coste que evaluar"
         if prev.relevant_share < MIN_RELEVANT_SHARE:
             return None, f"solo el {prev.relevant_share:.0%} del gasto fue a búsquedas pertinentes"
+        if prev.clicks >= MIN_CLICKS_TO_JUDGE and prev.roi is not None and prev.roi < STOP_ROI:
+            return None, (f"con {prev.clicks} clics el rendimiento esperado es {prev.roi:.0%} de lo gastado; "
+                          "antes de seguir hay que mejorar el paso de registro a pago")
         if number == 2:
             ceiling = CYCLE2_MAX_CENTS
         else:
             mature = today >= prev.end + timedelta(days=MATURITY_DAYS)
-            if ever_ad_purchases == 0 and not mature:
-                return None, "sin bodas de pago desde Ads ni 60 días de madurez del ciclo anterior"
+            pays = prev.roi is not None and prev.roi >= 1
+            if ever_ad_purchases == 0 and not pays and not mature:
+                return None, "Ads aún no se paga solo (ni ventas ni registros suficientes) y faltan 60 días de madurez"
             ceiling = int(max(prev.budget_cents, prev.spent_cents) * SCALE_STEP)
     budget = min(ceiling, int(stake_cents / VAT))  # Google cobra el IVA encima del presupuesto
     if budget < MIN_CYCLE_CENTS:
