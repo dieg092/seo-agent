@@ -19,6 +19,11 @@ DESCRIPTIONS = ["Cread y publicad vuestra web de boda gratis, con confirmación 
 MAX_CPC_MICROS = 600_000
 
 
+def url_suffix(number: int) -> str:
+    """UTM en la URL del anuncio: el canal se ve en la analítica con consentimiento."""
+    return f"utm_source=google&utm_medium=cpc&utm_campaign=ciclo-{number}"
+
+
 def cycle_name(number: int) -> str:
     return f"Ciclo {number} · Web de boda · Búsqueda"
 
@@ -51,6 +56,7 @@ def build_cycle_ops(c, cid: str, number: int, budget_cents: int, start: date, en
     cp.advertising_channel_type = c.enums.AdvertisingChannelTypeEnum.SEARCH
     cp.campaign_budget = budget_rn
     cp.manual_cpc.enhanced_cpc_enabled = False
+    cp.final_url_suffix = url_suffix(number)
     cp.network_settings.target_google_search = True
     cp.network_settings.target_search_network = False
     cp.network_settings.target_content_network = False

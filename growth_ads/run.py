@@ -249,12 +249,14 @@ def ad_revenue_net_cents(state) -> int:
 
 
 def organic_baseline():
-    """Registros y bodas de pago sin clic de anuncio en el último año (con 14 días de
-    margen para que paguen): el punto de partida de la conversión registro→pago."""
+    """Registros reales y bodas de pago sin anuncio (ni clic ni «un anuncio en Google»)
+    en el último año, con 14 días de margen para que paguen: el punto de partida de la
+    conversión registro→pago. Sin cuentas de invitado: no son registros."""
     with web_db_readonly() as conn:
         return conn.execute(
             'WITH u AS (SELECT u.id FROM "User" u LEFT JOIN "UserAcquisition" a ON a."userId" = u.id '
             'WHERE a."adClickId" IS NULL AND u."createdAt" > now() - interval \'365 days\' '
+            'AND u.email NOT LIKE \'%%@miwebdeboda.local\' AND u."howFoundUs" IS DISTINCT FROM \'google_ads\' '
             'AND u."createdAt" < now() - interval \'14 days\') '
             'SELECT count(*), count(DISTINCT w."userId") FILTER (WHERE e.id IS NOT NULL) FROM u '
             'LEFT JOIN "WeddingPage" w ON w."userId" = u.id '
@@ -283,17 +285,28 @@ def money(ads, state):
     return spent, revenue, decide.net_loss(spent, revenue)
 
 
+# Quién llegó por anuncio: el clic guardado (solo con la cookie de publicidad, que acepta una minoría
+# de las visitas) o, sin él, quien lo declara al registrarse. Sirve para decidir si
+# seguir; el tope de pérdida (ad_revenue_net_cents) sigue contando solo clics.
+AD_USERS = (
+    'SELECT u.id, coalesce(a."adClickAt", u."createdAt") AS at FROM "User" u '
+    'LEFT JOIN "UserAcquisition" a ON a."userId" = u.id '
+    'WHERE (a."adClickId" IS NOT NULL OR u."howFoundUs" = \'google_ads\') '
+    'AND u.email NOT LIKE \'%%@miwebdeboda.local\''
+)
+
+
 def ad_outcomes(since: date, until: date | None = None):
-    """Registros y bodas de pago que llegaron por un clic de anuncio (solo lectura)."""
+    """Registros y bodas de pago que llegaron por anuncio (solo lectura)."""
     until = until or date.today() + timedelta(days=1)
     with web_db_readonly() as conn:
-        regs = conn.execute('SELECT count(*) FROM "UserAcquisition" WHERE "adClickId" IS NOT NULL '
-                            'AND "adClickAt" >= %s AND "adClickAt" < %s', (since, until)).fetchone()[0]
+        regs = conn.execute(f'SELECT count(*) FROM ({AD_USERS}) x WHERE x.at >= %s AND x.at < %s',
+                            (since, until)).fetchone()[0]
         paid = conn.execute(
-            'SELECT count(*) FROM "WeddingFunnelEvent" e JOIN "WeddingPage" w ON w.id = e."weddingPageId" '
-            'JOIN "UserAcquisition" a ON a."userId" = w."userId" '
-            "WHERE e.type = 'pago' AND e.\"voidedAt\" IS NULL AND a.\"adClickId\" IS NOT NULL "
-            'AND a."adClickAt" >= %s AND a."adClickAt" < %s AND e."occurredAt" > a."adClickAt"', (since, until)).fetchone()[0]
+            f'SELECT count(DISTINCT w.id) FROM ({AD_USERS}) x JOIN "WeddingPage" w ON w."userId" = x.id '
+            'JOIN "WeddingFunnelEvent" e ON e."weddingPageId" = w.id '
+            "WHERE e.type = 'pago' AND e.\"voidedAt\" IS NULL "
+            'AND x.at >= %s AND x.at < %s AND e."occurredAt" > x.at', (since, until)).fetchone()[0]
     return regs, paid
 
 
@@ -384,9 +397,8 @@ def daily(ads, state, policy, today, blocked):
     prev = decide.CycleResult(number=current["n"], budget_cents=current["budget_cents"], end=current["end"],
                               spent_cents=current["cost_cents"], relevant_share=share,
                               measurement_ok=measurement_ok, ad_purchases=paid_cur, clicks=clicks_cur, roi=roi)
-    _, paid_all = ad_outcomes(cycles[0]["start"])
     _, _, loss = money(ads, state)  # releído tras sincronizar
-    nc, why = decide.next_cycle(prev, policy, decide.stake(policy.cap_cents, loss, liquid_cents()), today, paid_all)
+    nc, why = decide.next_cycle(prev, policy, decide.stake(policy.cap_cents, loss, liquid_cents()), today)
     if nc is None:
         if today > current["end"]:
             telegram(f"⏸️ <b>Growth · Ads</b>\nNo abro el ciclo {current['n'] + 1}: {why}.", state, f"nocycle-{why}")

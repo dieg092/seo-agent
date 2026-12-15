@@ -54,14 +54,20 @@ class Roi(unittest.TestCase):
         self.assertIsNone(expected_roi(0, 0, 0, 71, 2, 4700))
 
     def test_para_si_no_rinde_ni_para_aprender(self):
-        c, why = next_cycle(prev(clicks=40, roi=0.1), POL, 3630, TODAY, 0)
+        c, why = next_cycle(prev(clicks=90, roi=0.1), POL, 3630, TODAY)
         self.assertIsNone(c)
         self.assertIn("registro a pago", why)
-        self.assertIsNotNone(next_cycle(prev(clicks=10, roi=0.1), POL, 3630, TODAY, 0)[0])  # pocos datos: sigue aprendiendo
+        # 40 clics sin ventas es lo normal aunque el canal sea rentable: inconcluso, sigue bajo el tope
+        self.assertIsNotNone(next_cycle(prev(clicks=40, roi=0.1), POL, 3630, TODAY)[0])
+
+    def test_prior_sin_inflar(self):
+        # conversión orgánica baja: el punto de partida no la dobla
+        roi = expected_roi(4700, 1, 0, 57, 2, 4700)
+        self.assertLess(roi, 0.06)
 
     def test_ciclo_3_si_los_registros_ya_lo_pagan(self):
         p2 = prev(number=2, budget_cents=3000, spent_cents=3000, roi=1.4)
-        self.assertEqual(next_cycle(p2, POL, 9999, TODAY, ever_ad_purchases=0)[0].budget_cents, 3600)
+        self.assertEqual(next_cycle(p2, POL, 9999, TODAY)[0].budget_cents, 3600)
 
 
 class Terms(unittest.TestCase):
@@ -77,39 +83,40 @@ class Terms(unittest.TestCase):
 
 class Cycles(unittest.TestCase):
     def test_ciclo_1_con_tope_de_20(self):
-        c, _ = next_cycle(None, POL, stake_cents=5000, today=TODAY, ever_ad_purchases=0)
+        c, _ = next_cycle(None, POL, stake_cents=5000, today=TODAY)
         self.assertEqual((c.number, c.budget_cents), (1, 2000))
 
     def test_no_abre_mientras_dura_el_anterior(self):
-        c, why = next_cycle(prev(end=date(2027, 1, 25)), POL, 3000, TODAY, 0)
+        c, why = next_cycle(prev(end=date(2027, 1, 25)), POL, 3000, TODAY)
         self.assertIsNone(c)
         self.assertIn("en curso", why)
 
     def test_ciclo_2_hasta_30_limitado_por_el_margen(self):
-        c, _ = next_cycle(prev(), POL, stake_cents=3630, today=TODAY, ever_ad_purchases=0)
+        c, _ = next_cycle(prev(), POL, stake_cents=3630, today=TODAY)
         self.assertEqual((c.number, c.budget_cents), (2, 3000))
         # el margen va con IVA: 25 € de margen dan 20,66 € de presupuesto
-        c, _ = next_cycle(prev(), POL, stake_cents=2500, today=TODAY, ever_ad_purchases=0)
+        c, _ = next_cycle(prev(), POL, stake_cents=2500, today=TODAY)
         self.assertEqual(c.budget_cents, 2066)
 
     def test_bloqueos_por_medicion_terminos_y_margen(self):
-        self.assertIsNone(next_cycle(prev(measurement_ok=False), POL, 3000, TODAY, 0)[0])
-        self.assertIsNone(next_cycle(prev(relevant_share=None), POL, 3000, TODAY, 0)[0])
-        self.assertIsNone(next_cycle(prev(relevant_share=0.5), POL, 3000, TODAY, 0)[0])
-        self.assertIsNone(next_cycle(prev(), POL, 500, TODAY, 0)[0])
+        self.assertIsNone(next_cycle(prev(measurement_ok=False), POL, 3000, TODAY)[0])
+        self.assertIsNone(next_cycle(prev(relevant_share=None), POL, 3000, TODAY)[0])
+        self.assertIsNone(next_cycle(prev(relevant_share=0.5), POL, 3000, TODAY)[0])
+        self.assertIsNone(next_cycle(prev(), POL, 500, TODAY)[0])
 
-    def test_ciclo_3_exige_pruebas_o_madurez_y_escala_20(self):
-        p2 = prev(number=2, budget_cents=3000, spent_cents=3000)
-        self.assertIsNone(next_cycle(p2, POL, 9999, TODAY, ever_ad_purchases=0)[0])
-        c, _ = next_cycle(p2, POL, 9999, TODAY, ever_ad_purchases=1)
+    def test_ciclo_3_exige_que_el_ultimo_se_pague_solo_y_escala_20(self):
+        self.assertIsNone(next_cycle(prev(number=2, budget_cents=3000, spent_cents=3000, roi=0.9), POL, 9999, TODAY)[0])
+        self.assertIsNone(next_cycle(prev(number=2, budget_cents=3000, spent_cents=3000, roi=None), POL, 9999, TODAY)[0])
+        p2 = prev(number=2, budget_cents=3000, spent_cents=3000, roi=1.2)
+        c, _ = next_cycle(p2, POL, 9999, TODAY)
         self.assertEqual((c.number, c.budget_cents), (3, 3600))
-        c, _ = next_cycle(p2, POL, 3000, TODAY, ever_ad_purchases=1)
+        c, _ = next_cycle(p2, POL, 3000, TODAY)
         self.assertEqual(c.budget_cents, 2479)
 
     def test_no_abre_si_la_politica_caduca_antes(self):
         late = Policy(5000, date(2027, 1, 24))
-        self.assertIsNone(next_cycle(prev(), late, 3000, TODAY, 0)[0])
-        self.assertEqual(next_cycle(prev(), POL, 3000, TODAY, 0)[0].end, date(2027, 2, 19))
+        self.assertIsNone(next_cycle(prev(), late, 3000, TODAY)[0])
+        self.assertEqual(next_cycle(prev(), POL, 3000, TODAY)[0].end, date(2027, 2, 19))
 
     def test_aviso_de_caducidad(self):
         self.assertIsNotNone(policy_reminder(POL, date(2027, 3, 7)))

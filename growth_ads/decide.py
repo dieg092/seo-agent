@@ -4,8 +4,10 @@ Política (docs/growth, consenso con OpenAI de 2026-12-11):
 - Solo se gasta dentro de la política firmada por el fundador: tope de pérdida
   (GROWTH_LOSS_CAP_CENTS) y caducidad (GROWTH_POLICY_EXPIRES, máx. 90 días).
 - Ciclo 1 <= 20 €; ciclo 2 <= 30 € solo si la medición funcionó y los términos
-  de búsqueda eran pertinentes; después, como mucho +20 % por ciclo y solo con
-  pruebas positivas (una boda de pago desde Ads) o 60 días de madurez.
+  de búsqueda eran pertinentes; después, como mucho +20 % por ciclo y solo si el
+  último ciclo se pagó solo (auditoría de 2026-12-15).
+- Con menos de 80 clics el resultado es inconcluso: no se para por rendimiento,
+  solo por el tope de pérdida.
 - Lo que entra compensa lo que sale: el tope es de pérdida NETA (gasto en Ads
   con IVA menos lo cobrado por bodas que llegaron de un anuncio).
 - Cada ciclo invierte como mucho una fracción de la caja libre (bankroll), que
@@ -26,7 +28,6 @@ CYCLE2_MAX_CENTS = 3000
 SCALE_STEP = 1.2
 MIN_CYCLE_CENTS = 1000  # por debajo no merece la pena abrir un ciclo
 MIN_RELEVANT_SHARE = 0.7
-MATURITY_DAYS = 60
 POLICY_MAX_CAP_CENTS = 5000  # lo que firmó el fundador; más exige cambiar este código
 POLICY_MAX_DAYS = 91
 VAT = 1.21  # el tope y el margen van con IVA; el presupuesto de Google, sin él
@@ -40,7 +41,7 @@ def net_of_fees(amount_cents: int) -> int:
 
 PRIOR_WEIGHT = 20  # cuánto pesa lo orgánico como punto de partida (en registros equivalentes)
 STOP_ROI = 0.25    # rendimiento esperado por debajo del cual no merece seguir ni para aprender
-MIN_CLICKS_TO_JUDGE = 30
+MIN_CLICKS_TO_JUDGE = 80  # con menos, cero ventas es lo normal aunque el canal sea rentable: inconcluso, no «parar»
 
 
 def expected_roi(spent_cents: int, ad_signups: int, ad_paid: int, organic_signups: int, organic_paid: int,
@@ -50,9 +51,10 @@ def expected_roi(spent_cents: int, ad_signups: int, ad_paid: int, organic_signup
     Así se juzga a los pocos días por los registros, sin esperar a que paguen."""
     if spent_cents <= 0:
         return None
+    # Prior de Jeffreys (0,5/0,5): con +1/+1 una conversión baja salía al doble de la real.
     w = min(1.0, PRIOR_WEIGHT / organic_signups) if organic_signups else 0
-    a = 1 + organic_paid * w + ad_paid
-    b = 1 + (organic_signups - organic_paid) * w + (ad_signups - ad_paid)
+    a = 0.5 + organic_paid * w + ad_paid
+    b = 0.5 + (organic_signups - organic_paid) * w + (ad_signups - ad_paid)
     p_pay = a / (a + b)
     expected = max(ad_paid, ad_signups * p_pay) * net_price_cents
     return expected / spent_cents
@@ -144,8 +146,7 @@ class NextCycle:
     end: date
 
 
-def next_cycle(prev: CycleResult | None, policy: Policy, stake_cents: int, today: date,
-               ever_ad_purchases: int) -> tuple[NextCycle | None, str]:
+def next_cycle(prev: CycleResult | None, policy: Policy, stake_cents: int, today: date) -> tuple[NextCycle | None, str]:
     """Decide si se abre un ciclo nuevo y con qué presupuesto. Devuelve (ciclo, motivo)."""
     if not policy.active(today):
         return None, "sin política vigente"
@@ -167,10 +168,10 @@ def next_cycle(prev: CycleResult | None, policy: Policy, stake_cents: int, today
         if number == 2:
             ceiling = CYCLE2_MAX_CENTS
         else:
-            mature = today >= prev.end + timedelta(days=MATURITY_DAYS)
-            pays = prev.roi is not None and prev.roi >= 1
-            if ever_ad_purchases == 0 and not pays and not mature:
-                return None, "Ads aún no se paga solo (ni ventas ni registros suficientes) y faltan 60 días de madurez"
+            # Escalar exige que el último ciclo se pague solo (ventas reales o registros
+            # que ya lo cubren); haber vendido alguna vez o que pase el tiempo no lo prueba.
+            if prev.roi is None or prev.roi < 1:
+                return None, "el último ciclo no se paga solo; sin eso no se escala"
             ceiling = int(max(prev.budget_cents, prev.spent_cents) * SCALE_STEP)
     budget = min(ceiling, int(stake_cents / VAT))  # Google cobra el IVA encima del presupuesto
     if budget < MIN_CYCLE_CENTS:
