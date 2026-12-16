@@ -3,20 +3,26 @@ from __future__ import annotations
 
 from datetime import date
 
-KEYWORDS = [("web de boda", "EXACT"), ("web de boda", "PHRASE"), ("pagina web de boda", "PHRASE"),
-            ("crear web de boda", "PHRASE"), ("web de boda gratis", "PHRASE"), ("pagina web boda", "PHRASE"),
-            ("hacer web de boda", "PHRASE")]
+# (texto, concordancia, puja en céntimos). La puja sale de la estimación de
+# primera página de Google (0,84-0,96 € en dic-2026); a 0,60 € no se mostraba.
+# «pagina web de boda» pedía 6,85 €: fuera.
+KEYWORDS = [("web de boda", "EXACT", 110), ("web de boda", "PHRASE", 100), ("crear web de boda", "PHRASE", 100),
+            ("web de boda gratis", "PHRASE", 60), ("pagina web boda", "PHRASE", 100),
+            ("hacer web de boda", "PHRASE", 100), ("web de bodas", "PHRASE", 100), ("web para boda", "PHRASE", 100)]
 BASE_NEGATIVES = ["trabajo", "empleo", "curso", "wordpress", "plantilla word", "bodas.net", "bodas net",
                   "zankyou", "joy", "nupcio", "descargar", "imprimir", "invitaciones papel",
-                  "miwebdeboda"]  # la marca ya llega gratis por orgánico
+                  "miwebdeboda",  # la marca ya llega gratis por orgánico
+                  "wix", "canva", "google sites"]
 HEADLINES = ["Web de boda gratis", "miwebdeboda.com", "Cread vuestra web de boda", "Confirmaciones en un panel",
              "Sobre animado y sello de lacre", "Alergias, menús y autobuses", "Sin caducidad, pago único",
-             "Publicadla gratis hoy", "Plantillas en acuarela", "Seis idiomas para invitados", "Premium desde 49 €"]
+             "Publicadla gratis hoy", "Plantillas en acuarela", "En catalán y euskera", "Premium desde 49 €",
+             "Confirmación de asistencia", "Plantillas de autor gratis", "Lista cerrada de invitados",
+             "Descarga en PDF y Excel"]
 DESCRIPTIONS = ["Cread y publicad vuestra web de boda gratis, con confirmación de asistencia incluida.",
                 "Menús, alergias y plazas de autobús ordenados en vuestro panel. Descarga en PDF y Excel.",
                 "Plantillas de autor en acuarela animada, con sobre que se abre y sello de lacre.",
                 "Sin suscripciones. La web no caduca y Premium se paga una vez, desde 49 €."]
-MAX_CPC_MICROS = 600_000
+MAX_CPC_MICROS = 1_000_000  # puja por defecto del grupo
 
 
 def url_suffix(number: int) -> str:
@@ -93,10 +99,11 @@ def build_cycle_ops(c, cid: str, number: int, budget_cents: int, start: date, en
     ag.cpc_bid_micros = MAX_CPC_MICROS
     ops.append(op)
 
-    for text, mt in KEYWORDS:
+    for text, mt, cents in KEYWORDS:
         op, k = mop("ad_group_criterion_operation")
         k.ad_group = adgroup_rn
         k.status = c.enums.AdGroupCriterionStatusEnum.ENABLED
+        k.cpc_bid_micros = cents * 10_000
         k.keyword.text = text
         k.keyword.match_type = getattr(c.enums.KeywordMatchTypeEnum, mt)
         ops.append(op)
@@ -112,11 +119,9 @@ def build_cycle_ops(c, cid: str, number: int, budget_cents: int, start: date, en
     rsa = ad.ad.responsive_search_ad
     rsa.path1 = "web-de-boda"
     rsa.path2 = "gratis"
-    for i, s in enumerate(HEADLINES):
+    for s in HEADLINES:
         a = c.get_type("AdTextAsset")
-        a.text = s
-        if i == 0:
-            a.pinned_field = c.enums.ServedAssetFieldTypeEnum.HEADLINE_1
+        a.text = s  # sin fijar: Google combina los 15 títulos
         rsa.headlines.append(a)
     for s in DESCRIPTIONS:
         a = c.get_type("AdTextAsset")
