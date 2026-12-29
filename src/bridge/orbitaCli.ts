@@ -99,3 +99,12 @@ export const orbitaCli: OrbitaClient = {
     return (lastJsonLine(r.stdout) as { cancelled: boolean }).cancelled;
   },
 };
+
+/** Tareas abiertas (todo, en curso o bloqueadas) de la actividad, para el estado del proyecto del panel. */
+export async function listOpenTasks(): Promise<import("../projectStatus/buildSnapshot").ListedTask[]> {
+  const r = await run(["list", "--actividad", ORBITA_ACTIVITY, "--json"]);
+  if (r.code !== 0) throw new Error(`orbita list: ${(r.stderr || r.stdout).slice(0, 300)}`);
+  const line = r.stdout.trim().split("\n").filter((l) => l.trim().startsWith("[")).pop();
+  if (!line) throw new Error(`Órbita no devolvió la lista: ${r.stdout.slice(0, 300)}`);
+  return JSON.parse(line);
+}
