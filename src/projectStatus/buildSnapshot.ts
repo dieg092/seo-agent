@@ -1,6 +1,6 @@
 // src/projectStatus/buildSnapshot.ts
 // Estado del proyecto para el resumen de /admin/super: qué ha encontrado la revisión semanal y la
-// auditoría claude-seo, y quién tiene que moverse (el fundador, aprobar a la IA, o nadie porque la
+// auditorías claude-seo y GEO, y quién tiene que moverse (el fundador, aprobar a la IA, o nadie porque la
 // IA ya lo arregla). Puro: recibe las tareas abiertas de Órbita y la última revisión, y devuelve el JSON.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ export const ORBITA_APP_URL = process.env.ORBITA_APP_URL ?? "https://orbita-soot
 const PROPOSAL_LABEL = "propuesta";
 const REVIEW_LABEL = "revisión semanal";
 const REVIEW_PREFIX = /^Revisión semanal · /;
-const AUDIT_TITLE = /Auditoría claude-seo · /;
+const AUDIT_TITLE = /Auditoría (claude-seo|GEO) · /;
 
 export interface ListedTask {
   id: string;
@@ -84,7 +84,7 @@ export function buildSnapshot(tasks: ListedTask[], review: ReviewSummary | null,
       if (!origin) return null;
       return {
         id: t.id,
-        title: t.title.replace(/^SEO: /, "").replace(REVIEW_PREFIX, "").replace(/^Auditoría claude-seo · /, "").trim().slice(0, 300),
+        title: t.title.replace(/^SEO: /, "").replace(REVIEW_PREFIX, "").replace(/^Auditoría claude-seo · /, "").replace(/^Auditoría GEO · /, "GEO · ").trim().slice(0, 300),
         origin,
         priority: t.priority,
         kind: classifyTask(t),

@@ -16,7 +16,8 @@ export type FindingSource =
   | "strategy"
   | "competitors"
   | "editorial"
-  | "claudeSeoAudit";
+  | "claudeSeoAudit"
+  | "geoSeoAudit";
 
 export type FindingType =
   | "sitemap-malformed"
@@ -75,7 +76,7 @@ export type FindingType =
   | "editorial-prepublish"
   | "content-intent-mismatch"
   | "content-seasonal"
-  // Auditoría semanal de claude-seo (src/claudeSeoAudit): la IA la hace o es manual.
+  // Auditorías semanales de claude-seo y GEO (src/claudeSeoAudit): la IA la hace o es manual.
   | "audit-meta"
   | "audit-image-alt"
   | "audit-jsonld"

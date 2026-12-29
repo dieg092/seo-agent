@@ -90,3 +90,9 @@ test("los PR de la IA entran como «pr» con su estado de CI; los demás PR no",
   assert.deepEqual(s.items.map((i) => i.kind), ["fundador", "pr", "pr", "pr"]);
   assert.equal(s.items[1]!.title, "#7 arregla x");
 });
+
+test("las tareas de la auditoría GEO entran como auditoría y conservan «GEO ·»", () => {
+  const s = buildSnapshot([task({ id: "g", title: "SEO: Auditoría GEO · Falta llms-full.txt", labels: ["seo"] })], null);
+  assert.equal(s.items[0]!.origin, "auditoria");
+  assert.equal(s.items[0]!.title, "GEO · Falta llms-full.txt");
+});
