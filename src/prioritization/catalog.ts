@@ -76,6 +76,14 @@ const CATALOG: Record<FindingType, CatalogEntry> = {
   // A1 porque la aprobación la da la IA editorial en la guarda premerge (B5), no el fundador.
   "content-intent-mismatch": { severity: "medium", confidence: "derived", autonomy: "A2", lane: "content", operation: null, indexationRisk: false },
   "content-seasonal": { severity: "low", confidence: "derived", autonomy: "A2", lane: "content", operation: null, indexationRisk: false },
+  // Auditoría semanal de claude-seo: la escribe un modelo (heurística), así que nunca A1 ni fusión automática.
+  // Con operación del catálogo, la IA hace el cambio y abre PR; sin ella, propone; A3 es para el fundador.
+  "audit-meta": { severity: "medium", confidence: "heuristic", autonomy: "A2", lane: "content", operation: "meta-title-description", indexationRisk: false },
+  "audit-image-alt": { severity: "low", confidence: "heuristic", autonomy: "A2", lane: "technical", operation: "image-alt", indexationRisk: false },
+  "audit-jsonld": { severity: "medium", confidence: "heuristic", autonomy: "A2", lane: "technical", operation: "jsonld-fix", indexationRisk: false },
+  "audit-broken-link": { severity: "medium", confidence: "heuristic", autonomy: "A2", lane: "technical", operation: "broken-internal-link-fix", indexationRisk: false },
+  "audit-code": { severity: "medium", confidence: "heuristic", autonomy: "A2", lane: "technical", operation: null, indexationRisk: false },
+  "audit-manual": { severity: "medium", confidence: "heuristic", autonomy: "A3", lane: "strategy", operation: null, indexationRisk: false },
   "editorial-low-score": { severity: "medium", confidence: "derived", autonomy: "A1", lane: "content", operation: "content-improve", indexationRisk: false },
   // Artículo programado que la revisión previa no aprueba: se corrige antes de que salga (scheduled.ts).
   "editorial-prepublish": { severity: "medium", confidence: "derived", autonomy: "A1", lane: "content", operation: "content-prepublish-fix", indexationRisk: false },

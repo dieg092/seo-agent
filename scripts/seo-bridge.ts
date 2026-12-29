@@ -10,9 +10,24 @@ import { runEditorial } from "../src/editorial/runEditorial";
 import { refreshEvidence } from "../src/editorial/evidenceStore";
 import { advanceReverts, measureChanges, reconcileChanges } from "../src/graduation/changeLedger";
 import { advancePilots, pilotReport } from "../src/editorial/pilot";
+import { ingestPendingAudit } from "../src/claudeSeoAudit/runner";
+import { syncOpportunities } from "../src/prioritization/prioritize";
 
 async function main(): Promise<number> {
   const dryRun = process.argv.includes("--dry-run");
+  // Auditoría semanal de claude-seo: sus hallazgos entran como oportunidades antes de planear tareas.
+  if (!dryRun) {
+    try {
+      const a = await ingestPendingAudit({
+        sync: (findings) => syncOpportunities(findings, { sourcesInScope: ["claudeSeoAudit"] }),
+        alert: (subject, body) => recordAlert({ type: "claude-seo-audit-incomplete", subject, body }),
+      });
+      if (a.kind === "ingested") console.log(`  auditoría claude-seo: ${a.findings} hallazgos ${JSON.stringify(a.byType)}`);
+      if (a.kind === "failed") console.log(`  auditoría claude-seo fallida: ${a.reason}`);
+    } catch (error) {
+      console.error("auditoría claude-seo:", error);
+    }
+  }
   try {
     const r = await runBridge({ dryRun });
     console.log(

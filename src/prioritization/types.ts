@@ -15,7 +15,8 @@ export type FindingSource =
   | "funnel"
   | "strategy"
   | "competitors"
-  | "editorial";
+  | "editorial"
+  | "claudeSeoAudit";
 
 export type FindingType =
   | "sitemap-malformed"
@@ -73,7 +74,14 @@ export type FindingType =
   | "editorial-low-score"
   | "editorial-prepublish"
   | "content-intent-mismatch"
-  | "content-seasonal";
+  | "content-seasonal"
+  // Auditoría semanal de claude-seo (src/claudeSeoAudit): la IA la hace o es manual.
+  | "audit-meta"
+  | "audit-image-alt"
+  | "audit-jsonld"
+  | "audit-broken-link"
+  | "audit-code"
+  | "audit-manual";
 
 export interface Finding {
   source: FindingSource;

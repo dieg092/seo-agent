@@ -64,6 +64,12 @@ const HEURISTICS: Record<FindingType, Heuristic> = {
   "editorial-prepublish": { impactScore: 5, effortScore: 3 },
   "content-intent-mismatch": { impactScore: 6, effortScore: 6 },
   "content-seasonal": { impactScore: 5, effortScore: 5 },
+  "audit-meta": { impactScore: 5, effortScore: 2 },
+  "audit-image-alt": { impactScore: 3, effortScore: 1 },
+  "audit-jsonld": { impactScore: 5, effortScore: 2 },
+  "audit-broken-link": { impactScore: 6, effortScore: 1 },
+  "audit-code": { impactScore: 5, effortScore: 4 },
+  "audit-manual": { impactScore: 5, effortScore: 5 },
 };
 
 export function getHeuristic(findingType: FindingType): Heuristic {
