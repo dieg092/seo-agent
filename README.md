@@ -14,6 +14,7 @@ concreta se haya "graduado" (ver más abajo).
 | `weekly-sync` | Semanal (lunes) | Sincroniza estado de PRs abiertos, mide impacto de cambios mergeados hace 2+ semanas |
 | `weekly-embeddings-and-briefing` | Semanal (lunes) | Recalcula embeddings de artículos, sugerencias de enlazado interno, genera el briefing para tu revisión Tier 2 |
 | `monthly-site-architecture` | Mensual (día 1) | Detecta problemas a nivel de plantilla: rendimiento agregado, contenido casi duplicado, huecos de páginas provinciales |
+| `claude-seo-audit` | Semanal (domingo 03:00, Mac) | Auditoría completa con el plugin claude-seo (`pnpm audit:claude-seo`, LaunchAgent `com.miwebdeboda.claude-seo-audit`). El puente la ingiere en su siguiente pasada: cada hallazgo pasa a oportunidad y luego a tarea de Órbita (ver abajo) |
 
 ### Pasos de `daily-collection`
 
@@ -60,6 +61,25 @@ producción abre además las muestras de `PRIVATE_PROBE_URLS` (variable del
 repo) para comprobar que siguen con `noindex`. Si alguna aparece en el
 sitemap, en GSC o sin `noindex`, queda abierta como incidente en
 `PrivateIncident`.
+
+### Auditoría semanal de claude-seo
+
+`scripts/claude-seo-audit.ts` lanza `claude -p` con `/claude-seo:seo-audit` desde
+`~/Projects/production/miwebdeboda` (donde está activado el plugin), sin credenciales
+en el entorno y sin git. Guarda el informe en `seo-audits/semanal/<fecha>/` (fuera del
+repo, que es público) y no toca la base. A las :00/:30 el puente lo ingiere
+(`src/claudeSeoAudit`): cada hallazgo es una oportunidad de origen `claudeSeoAudit`
+y la auditoría siguiente cierra los que ya no aparecen. El modelo reutiliza la `key`
+de la semana anterior (`previous-keys.json`) para que el mismo problema sea la misma tarea.
+
+| Tipo | Quién lo hace |
+|---|---|
+| `audit-meta`, `audit-image-alt`, `audit-jsonld`, `audit-broken-link` | La IA cambia el código (operación del catálogo, con URLs) y abre PR. Nunca se fusiona sola: lo escribe un modelo |
+| `audit-code` | Otro cambio de código, o canonical/noindex/robots/redirecciones: la IA investiga y deja la propuesta |
+| `audit-manual` (A3) | El fundador: fuera del código (perfiles, DNS), esfuerzo alto o datos «TO CONFIRM» |
+
+Si la auditoría falla o trae menos de 3 hallazgos, avisa una vez (`claude-seo-audit-incomplete`)
+y no cierra nada de la semana anterior.
 
 ## Los 3 Tiers
 
