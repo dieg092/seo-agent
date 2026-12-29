@@ -104,7 +104,15 @@ export const orbitaCli: OrbitaClient = {
 export async function listOpenTasks(): Promise<import("../projectStatus/buildSnapshot").ListedTask[]> {
   const r = await run(["list", "--actividad", ORBITA_ACTIVITY, "--json"]);
   if (r.code !== 0) throw new Error(`orbita list: ${(r.stderr || r.stdout).slice(0, 300)}`);
-  const line = r.stdout.trim().split("\n").filter((l) => l.trim().startsWith("[")).pop();
-  if (!line) throw new Error(`Órbita no devolvió la lista: ${r.stdout.slice(0, 300)}`);
-  return JSON.parse(line);
+  return parseTaskList(r.stdout);
+}
+
+/** La lista sale en JSON de varias líneas, a veces tras avisos de tsx: se lee desde la primera línea que abre «[». */
+export function parseTaskList(stdout: string): import("../projectStatus/buildSnapshot").ListedTask[] {
+  const lines = stdout.split("\n");
+  const start = lines.findIndex((l) => l.trimStart().startsWith("["));
+  if (start < 0) throw new Error(`Órbita no devolvió la lista: ${stdout.slice(0, 300)}`);
+  const parsed: unknown = JSON.parse(lines.slice(start).join("\n"));
+  if (!Array.isArray(parsed)) throw new Error("La lista de Órbita no es un array");
+  return parsed;
 }
