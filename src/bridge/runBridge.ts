@@ -254,6 +254,8 @@ export async function runBridge(deps: { orbita?: OrbitaClient; now?: Date; dryRu
         dedupeKey: opp.stableKey,
         aiPrompt: manual ? null : renderPrompt(contract),
         auto,
+        // Auditoría semanal de claude-seo: lo que hace la IA empieza solo; la fusión sigue siendo por PR (pr-only).
+        approved: !manual && opp.source === "claudeSeoAudit",
       });
       if (auto) autoLast24h += 1;
       await prisma.seoTaskLink.upsert({
