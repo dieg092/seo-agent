@@ -12,6 +12,7 @@ import { advanceReverts, measureChanges, reconcileChanges } from "../src/graduat
 import { advancePilots, pilotReport } from "../src/editorial/pilot";
 import { ingestPendingAudit } from "../src/claudeSeoAudit/runner";
 import { syncOpportunities } from "../src/prioritization/prioritize";
+import { refreshProjectStatus } from "../src/projectStatus/refresh";
 
 async function main(): Promise<number> {
   const dryRun = process.argv.includes("--dry-run");
@@ -36,6 +37,13 @@ async function main(): Promise<number> {
     );
     if (dryRun) for (const p of r.planned) console.log(`  crearía: ${p}`);
     if (!dryRun) {
+      // Estado del proyecto para el resumen de /admin/super (revisión semanal + auditoría): falla aparte.
+      try {
+        const n = await refreshProjectStatus();
+        console.log(`  estado del proyecto: ${n} tarea(s) abiertas`);
+      } catch (error) {
+        console.error("estado del proyecto:", error);
+      }
       // Sonda de los cambios SEO desplegados y reversiones deterministas (§15.3): fallan aparte del puente.
       try {
         const opened = await detectRegressions();

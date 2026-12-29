@@ -1028,3 +1028,13 @@ model GrowthReserve {
 
   @@schema("seo_agent")
 }
+
+// Estado del proyecto para /admin/super (resumen): tareas abiertas de la revisión semanal y de la
+// auditoría claude-seo, con quién tiene que actuar. Lo escribe el puente en cada pasada; una sola fila.
+model ProjectStatusSnapshot {
+  id        String   @id @default("global")
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  @@schema("seo_agent")
+}
