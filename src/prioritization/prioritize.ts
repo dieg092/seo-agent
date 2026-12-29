@@ -208,7 +208,8 @@ export function lifecycleData(lc: Lifecycle) {
  */
 export async function syncOpportunities(
   findings: Finding[],
-  deps: { sourcesInScope?: FindingSource[]; now?: Date } = {}
+  // openOnFirstSight: la fuente ya es una revisión deliberada (auditoría semanal) y no espera a la segunda confirmación.
+  deps: { sourcesInScope?: FindingSource[]; now?: Date; openOnFirstSight?: boolean } = {}
 ): Promise<{ created: number; reopened: number; updated: number; resolved: number }> {
   const sourcesInScope = deps.sourcesInScope ?? ALL_FINDING_SOURCES;
   const now = deps.now ?? new Date();
@@ -247,7 +248,7 @@ export async function syncOpportunities(
     });
     const confidenceScore = factors.confidenceW;
 
-    const critical = isCritical(finding.findingType);
+    const critical = isCritical(finding.findingType) || deps.openOnFirstSight === true;
     let lifecycle = existing
       ? transition(lifecycleOf(existing), { type: "observed", critical, value: dismissalValue(factors) }, now)
       : initialLifecycle(critical, now);
