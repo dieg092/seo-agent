@@ -324,6 +324,27 @@ test("syncOpportunities guarda el estado §6 y los factores de prioridad §12.2 
   }
 });
 
+test("openOnFirstSight: un hallazgo de la auditoría semanal queda abierto a la primera", async () => {
+  const suffix = Math.random().toString(36).slice(2);
+  const finding = {
+    source: "claudeSeoAudit" as const,
+    findingType: "audit-meta" as const,
+    stableKeyInput: `on-page-seo:prueba-${suffix}`,
+    title: "Auditoría claude-seo · título largo",
+    detail: { url: "https://miwebdeboda.com/precios" },
+    sourceRefId: `prueba-${suffix}`,
+  };
+  try {
+    await syncOpportunities([finding], { sourcesInScope: [], openOnFirstSight: true });
+    const opp = await prisma.opportunity.findFirstOrThrow({ where: { sourceRefId: finding.sourceRefId } });
+    assert.equal(opp.state, "open");
+    assert.equal(opp.autonomy, "A2");
+    assert.equal(opp.operation, "meta-title-description");
+  } finally {
+    await prisma.opportunity.deleteMany({ where: { sourceRefId: finding.sourceRefId } });
+  }
+});
+
 test("computeCurrentFindings includes cannibalization findings computed from recent SearchConsoleSnapshot rows", async () => {
   await resetAuditTables();
 

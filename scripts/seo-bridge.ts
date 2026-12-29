@@ -19,7 +19,7 @@ async function main(): Promise<number> {
   if (!dryRun) {
     try {
       const a = await ingestPendingAudit({
-        sync: (findings) => syncOpportunities(findings, { sourcesInScope: ["claudeSeoAudit"] }),
+        sync: (findings) => syncOpportunities(findings, { sourcesInScope: ["claudeSeoAudit"], openOnFirstSight: true }),
         alert: (subject, body) => recordAlert({ type: "claude-seo-audit-incomplete", subject, body }),
       });
       if (a.kind === "ingested") console.log(`  auditoría claude-seo: ${a.findings} hallazgos ${JSON.stringify(a.byType)}`);
