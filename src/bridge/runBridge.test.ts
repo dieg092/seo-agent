@@ -9,7 +9,7 @@ const NOW = new Date("2026-11-14T12:00:00Z");
 const PREFIX = "bridge-test-";
 
 class FakeOrbita implements OrbitaClient {
-  tasks = new Map<string, OrbitaTask & { dedupe: string; prompt: string | null; labels: string[]; auto: boolean; meta: string }>();
+  tasks = new Map<string, OrbitaTask & { dedupe: string; prompt: string | null; labels: string[]; auto: boolean; approved: boolean; meta: string }>();
   comments: string[] = [];
   next = 1;
   async get(id: string) {
@@ -21,7 +21,7 @@ class FakeOrbita implements OrbitaClient {
     }
     const id = `00000000-0000-0000-0000-${String(this.next++).padStart(12, "0")}`;
     const meta = readFileSync(input.metadataFile, "utf8");
-    this.tasks.set(id, { id, status: "todo", labels: input.labels, blocked_reason: null, dedupe: input.dedupeKey, prompt: input.aiPrompt, auto: !!input.auto, meta });
+    this.tasks.set(id, { id, status: "todo", labels: input.labels, blocked_reason: null, dedupe: input.dedupeKey, prompt: input.aiPrompt, auto: !!input.auto, approved: !!input.approved, meta });
     return { id, created: true };
   }
   async comment(_id: string, text: string) {
@@ -255,4 +255,21 @@ test("fase 4: una propuesta A1 automática sin empezar se sustituye por tarea au
   const created = [...orbita.tasks.values()].filter((t) => t.id !== old.id);
   assert.equal(created.length, 1);
   assert.equal(created[0].auto, true);
+});
+
+test("auditoría semanal: lo que hace la IA entra aprobado; lo manual y el resto de hallazgos, no", async () => {
+  const orbita = new FakeOrbita();
+  await seed(1, { source: "claudeSeoAudit", findingType: "audit-meta", operation: "meta-title-description", autonomy: "A2", lane: "technical", severity: "medium" });
+  await seed(2, { source: "claudeSeoAudit", findingType: "audit-manual", operation: null, autonomy: "A3", lane: "technical", severity: "medium", page: null, detail: {} });
+  await seed(3, { lane: "technical" });
+  await runBridge({ orbita, now: NOW });
+  const bySource = new Map<string, { approved: boolean; prompt: string | null }>();
+  for (const l of await prisma.seoTaskLink.findMany({ where: { stableKey: { in: [key(1), key(2), key(3)] } } })) {
+    const t = orbita.tasks.get(l.orbitaTaskId)!;
+    bySource.set(l.stableKey, { approved: t.approved, prompt: t.prompt });
+  }
+  assert.equal(bySource.get(key(1))?.approved, true);
+  assert.equal(bySource.get(key(2))?.approved, false);
+  assert.equal(bySource.get(key(2))?.prompt, null);
+  assert.equal(bySource.get(key(3))?.approved, false);
 });

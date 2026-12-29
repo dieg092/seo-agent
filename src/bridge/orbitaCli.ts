@@ -27,6 +27,8 @@ export interface OrbitaClient {
     aiPrompt: string | null;
     /** Tarea SEO automática (A1): entra con seo-auto en vez de «propuesta». */
     auto?: boolean;
+    /** Tarea de IA que empieza sin esperar al fundador («aprobada sola», con el cupo diario de Órbita). No cambia la fusión. */
+    approved?: boolean;
   }): Promise<{ id: string; created: boolean }>;
   comment(id: string, text: string): Promise<void>;
   cancelIfTodo(id: string, reason: string): Promise<boolean>;
@@ -76,6 +78,7 @@ export const orbitaCli: OrbitaClient = {
       "--json",
       ...(input.aiPrompt ? ["--ia", "--prompt", input.aiPrompt] : []),
       ...(input.auto ? ["--auto"] : []),
+      ...(input.approved && input.aiPrompt && !input.auto ? ["--aprobada"] : []),
     ];
     const r = await run(args);
     if (r.code !== 0) throw new Error(`orbita add: ${(r.stderr || r.stdout).slice(0, 300)}`);
