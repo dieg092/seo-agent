@@ -22,12 +22,21 @@ export interface ListedTask {
 }
 
 /** fundador: le toca a él · aprobar: la IA espera su visto bueno · bloqueada: la IA no puede seguir · ia: la IA lo está arreglando. */
-export type StatusKind = "fundador" | "aprobar" | "bloqueada" | "ia";
+export type StatusKind = "fundador" | "aprobar" | "bloqueada" | "pr" | "ia";
+
+/** PR abierto por la IA de Órbita (rama ia/…) en la web, esperando a que alguien lo fusione. */
+export interface OpenPr {
+  number: number;
+  title: string;
+  url: string;
+  /** ok: CI en verde · fallo: algo rojo · pendiente: aún corriendo o sin checks */
+  ci: "ok" | "fallo" | "pendiente";
+}
 
 export interface StatusItem {
   id: string;
   title: string;
-  origin: "revision" | "auditoria";
+  origin: "revision" | "auditoria" | "pr";
   priority: string;
   kind: StatusKind;
   status: string;
@@ -49,7 +58,7 @@ export interface ProjectStatusData {
 }
 
 const PRIORITY_ORDER: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
-const KIND_ORDER: Record<StatusKind, number> = { fundador: 0, aprobar: 1, bloqueada: 2, ia: 3 };
+const KIND_ORDER: Record<StatusKind, number> = { fundador: 0, aprobar: 1, pr: 2, bloqueada: 3, ia: 4 };
 
 export function classifyTask(t: ListedTask): StatusKind {
   if (t.executor !== "ai") return "fundador";
@@ -58,7 +67,17 @@ export function classifyTask(t: ListedTask): StatusKind {
   return "ia";
 }
 
-export function buildSnapshot(tasks: ListedTask[], review: ReviewSummary | null, now = new Date()): ProjectStatusData {
+export function buildSnapshot(tasks: ListedTask[], review: ReviewSummary | null, now = new Date(), prs: OpenPr[] = []): ProjectStatusData {
+  const prItems: StatusItem[] = prs.map((p) => ({
+    id: `pr-${p.number}`,
+    title: `#${p.number} ${p.title}`.slice(0, 300),
+    origin: "pr",
+    priority: p.ci === "fallo" ? "low" : "medium",
+    kind: "pr",
+    status: p.ci,
+    blockedReason: null,
+    url: p.url,
+  }));
   const items = tasks
     .map((t): StatusItem | null => {
       const origin = t.labels.includes(REVIEW_LABEL) || REVIEW_PREFIX.test(t.title) ? "revision" : AUDIT_TITLE.test(t.title) ? "auditoria" : null;
@@ -75,6 +94,7 @@ export function buildSnapshot(tasks: ListedTask[], review: ReviewSummary | null,
       };
     })
     .filter((i): i is StatusItem => i !== null)
+    .concat(prItems)
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9));
   return { version: 1, generatedAt: now.toISOString(), review, items };
 }
@@ -102,4 +122,21 @@ export function latestReview(dir: string): ReviewSummary | null {
     return { date, problems: problems.length, summary };
   }
   return null;
+}
+
+/** gh pr list --json number,title,url,headRefName,statusCheckRollup → PRs de la IA (ramas ia/…). */
+export function parseOpenPrs(raw: unknown): OpenPr[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((p) => p && typeof p.headRefName === "string" && p.headRefName.startsWith("ia/") && typeof p.number === "number")
+    .map((p) => {
+      const checks: { conclusion?: string; state?: string; status?: string }[] = Array.isArray(p.statusCheckRollup) ? p.statusCheckRollup : [];
+      const states = checks.map((c) => String(c.conclusion || c.state || c.status || "").toUpperCase());
+      const ci = states.some((x) => ["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED"].includes(x))
+        ? "fallo"
+        : states.length > 0 && states.every((x) => ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(x))
+          ? "ok"
+          : "pendiente";
+      return { number: p.number, title: String(p.title ?? "").slice(0, 250), url: String(p.url ?? ""), ci };
+    });
 }
