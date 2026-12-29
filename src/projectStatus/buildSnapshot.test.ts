@@ -69,3 +69,10 @@ test("latestReview lee la última revisión terminada y su primera línea", () =
   assert.deepEqual(latestReview(dir), { date: "2026-12-29", problems: 2, summary: "La web funciona. Hay 2 problemas." });
   assert.equal(latestReview(join(dir, "no-existe")), null);
 });
+
+test("parseTaskList lee la lista de varias líneas de Órbita", async () => {
+  const { parseTaskList } = await import("../bridge/orbitaCli");
+  const out = 'aviso suelto\n[\n  {\n    "id": "x",\n    "title": "t",\n    "status": "todo",\n    "priority": "low",\n    "executor": "ai",\n    "labels": [],\n    "blocked_reason": null\n  }\n]\n';
+  assert.equal(parseTaskList(out)[0]!.id, "x");
+  assert.throws(() => parseTaskList("nada"));
+});
