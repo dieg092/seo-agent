@@ -10,23 +10,27 @@ import { runEditorial } from "../src/editorial/runEditorial";
 import { refreshEvidence } from "../src/editorial/evidenceStore";
 import { advanceReverts, measureChanges, reconcileChanges } from "../src/graduation/changeLedger";
 import { advancePilots, pilotReport } from "../src/editorial/pilot";
-import { ingestPendingAudit } from "../src/claudeSeoAudit/runner";
+import { ENGINES, ingestPendingAudit } from "../src/claudeSeoAudit/runner";
 import { syncOpportunities } from "../src/prioritization/prioritize";
 import { refreshProjectStatus } from "../src/projectStatus/refresh";
 
 async function main(): Promise<number> {
   const dryRun = process.argv.includes("--dry-run");
-  // Auditoría semanal de claude-seo: sus hallazgos entran como oportunidades antes de planear tareas.
+  // Auditorías semanales (claude-seo y GEO): sus hallazgos entran como oportunidades antes de planear tareas.
+  // Cada una con su fuente, para que una no cierre las tareas de la otra.
   if (!dryRun) {
-    try {
-      const a = await ingestPendingAudit({
-        sync: (findings) => syncOpportunities(findings, { sourcesInScope: ["claudeSeoAudit"], openOnFirstSight: true }),
-        alert: (subject, body) => recordAlert({ type: "claude-seo-audit-incomplete", subject, body }),
-      });
-      if (a.kind === "ingested") console.log(`  auditoría claude-seo: ${a.findings} hallazgos ${JSON.stringify(a.byType)}`);
-      if (a.kind === "failed") console.log(`  auditoría claude-seo fallida: ${a.reason}`);
-    } catch (error) {
-      console.error("auditoría claude-seo:", error);
+    for (const engine of ENGINES) {
+      try {
+        const a = await ingestPendingAudit({
+          engine,
+          sync: (findings) => syncOpportunities(findings, { sourcesInScope: [engine.source], openOnFirstSight: true }),
+          alert: (subject, body) => recordAlert({ type: engine.alertType, subject, body }),
+        });
+        if (a.kind === "ingested") console.log(`  auditoría ${engine.label}: ${a.findings} hallazgos ${JSON.stringify(a.byType)}`);
+        if (a.kind === "failed") console.log(`  auditoría ${engine.label} fallida: ${a.reason}`);
+      } catch (error) {
+        console.error(`auditoría ${engine.label}:`, error);
+      }
     }
   }
   try {

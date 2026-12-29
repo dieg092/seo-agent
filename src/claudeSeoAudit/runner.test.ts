@@ -53,3 +53,31 @@ test("el prompt pide key, urls y operation, y prohíbe git y datos privados", ()
   for (const s of ['"key"', '"urls"', '"operation"', "previous-keys.json", "git", "privadas", "--autocomplete", "miwebdeboda.com"]) assert.ok(p.includes(s), s);
   assert.ok(!buildPrompt("/tmp/x", false).includes("previous-keys.json"));
 });
+
+test("la auditoría GEO va aparte: su carpeta, sus marcas y su fuente", async () => {
+  const { GEO } = await import("./runner");
+  const root = mkdtempSync(join(tmpdir(), "audit-"));
+  const dir = audit(root, "2027-01-03", { meta: { audit_date: "2027-01-03" }, categories: [{ name: "x", findings: [finding("a"), finding("b"), finding("c")] }] });
+  // claude-seo terminada, GEO aún en marcha: solo se ingiere la primera.
+  assert.equal(pendingAudit(root, GEO), null);
+  const synced: { source: string; title: string; key: string }[] = [];
+  const sync = async (f: { source: string; title: string; stableKeyInput: string }[]) => synced.push(...f.map((x) => ({ source: x.source, title: x.title, key: x.stableKeyInput })));
+  const alert = async () => assert.fail("no debe avisar");
+  assert.equal((await ingestPendingAudit({ root, sync, alert })).kind, "ingested");
+
+  mkdirSync(join(dir, GEO.subdir), { recursive: true });
+  writeFileSync(dataFile(dir, GEO), JSON.stringify({ meta: { audit_date: "2027-01-03" }, categories: [{ name: "AI Citability", findings: [finding("d"), finding("e"), finding("f")] }] }));
+  assert.equal((await ingestPendingAudit({ root, sync, alert, engine: GEO })).kind, "ingested");
+  assert.equal((await ingestPendingAudit({ root, sync, alert, engine: GEO })).kind, "none");
+  const geo = synced.filter((s) => s.source === "geoSeoAudit");
+  assert.equal(geo.length, 3);
+  assert.match(geo[0]!.title, /^Auditoría GEO · /);
+  assert.match(geo[0]!.key, /^geo:/);
+  assert.ok(existsSync(join(dir, ".ingerida-geo")));
+});
+
+test("el prompt GEO pide audit-data.json, evita lo comercial y no repite claude-seo", async () => {
+  const { GEO } = await import("./runner");
+  const p = buildPrompt("/tmp/x", true, GEO);
+  for (const s of ["/geo-audit", "audit-data.json", "geo-proposal", "miwebdeboda.com-audit", "previous-keys-geo.json", "git", "privadas"]) assert.ok(p.includes(s), s);
+});

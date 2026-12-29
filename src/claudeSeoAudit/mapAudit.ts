@@ -92,7 +92,8 @@ export function classifyAuditFinding(f: AuditFinding, urls: string[]): FindingTy
   return "audit-code";
 }
 
-export function mapAudit(data: AuditData): Finding[] {
+export function mapAudit(data: AuditData, engine: { source: "claudeSeoAudit" | "geoSeoAudit"; label: string } = { source: "claudeSeoAudit", label: "claude-seo" }): Finding[] {
+  const keyPrefix = engine.source === "claudeSeoAudit" ? "" : "geo:";
   const auditDate = data.meta?.audit_date ?? "";
   const findings: Finding[] = [];
   for (const cat of data.categories ?? []) {
@@ -104,10 +105,10 @@ export function mapAudit(data: AuditData): Finding[] {
       const key = slugKey(f.key || f.title || "");
       if (!key) continue;
       findings.push({
-        source: "claudeSeoAudit",
+        source: engine.source,
         findingType,
-        stableKeyInput: `${slugKey(category)}:${key}`,
-        title: `Auditoría claude-seo · ${f.title}`.slice(0, 200),
+        stableKeyInput: `${keyPrefix}${slugKey(category)}:${key}`,
+        title: `Auditoría ${engine.label} · ${f.title}`.slice(0, 200),
         detail: {
           category,
           severity: f.severity ?? null,
@@ -120,7 +121,7 @@ export function mapAudit(data: AuditData): Finding[] {
           urls,
           auditDate,
         },
-        sourceRefId: `claude-seo-audit:${auditDate}`,
+        sourceRefId: `${engine.source === "claudeSeoAudit" ? "claude-seo-audit" : "geo-seo-audit"}:${auditDate}`,
       });
     }
   }
