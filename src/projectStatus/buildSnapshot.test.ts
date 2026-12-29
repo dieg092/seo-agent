@@ -76,3 +76,17 @@ test("parseTaskList lee la lista de varias líneas de Órbita", async () => {
   assert.equal(parseTaskList(out)[0]!.id, "x");
   assert.throws(() => parseTaskList("nada"));
 });
+
+test("los PR de la IA entran como «pr» con su estado de CI; los demás PR no", async () => {
+  const { parseOpenPrs } = await import("./buildSnapshot");
+  const prs = parseOpenPrs([
+    { number: 7, title: "arregla x", url: "https://github.com/dieg092/wedding-invite-2/pull/7", headRefName: "ia/miwebdeboda-com-t-1234abcd", statusCheckRollup: [{ conclusion: "SUCCESS" }, { conclusion: "SKIPPED" }] },
+    { number: 8, title: "rompe y", url: "https://github.com/dieg092/wedding-invite-2/pull/8", headRefName: "ia/miwebdeboda-com-t-5678abcd", statusCheckRollup: [{ conclusion: "FAILURE" }] },
+    { number: 9, title: "en marcha", url: "https://github.com/dieg092/wedding-invite-2/pull/9", headRefName: "ia/x", statusCheckRollup: [{ status: "IN_PROGRESS" }] },
+    { number: 10, title: "mío", url: "https://github.com/dieg092/wedding-invite-2/pull/10", headRefName: "estado-proyecto", statusCheckRollup: [] },
+  ]);
+  assert.deepEqual(prs.map((p) => `${p.number}:${p.ci}`), ["7:ok", "8:fallo", "9:pendiente"]);
+  const s = buildSnapshot([task({ id: "f", executor: "manual" })], null, new Date(), prs);
+  assert.deepEqual(s.items.map((i) => i.kind), ["fundador", "pr", "pr", "pr"]);
+  assert.equal(s.items[1]!.title, "#7 arregla x");
+});
