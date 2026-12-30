@@ -48,6 +48,7 @@ const NEW_STEPS: Record<string, string> = {
   "collect-url-inspection": "collect:url-inspection",
   "audit-production": "audit:production",
   "collect-agent-readiness": "collect:agent-readiness",
+  "collect-metrics": "collect:metrics",
 };
 
 // Pasos de recogida/auditoría que no deben tumbar el resto del workflow.
@@ -62,6 +63,7 @@ const NON_BLOCKING_STEPS = [
   "audit-performance",
   "audit-production",
   "collect-agent-readiness",
+  "collect-metrics",
 ];
 
 function step(id: string): Step {
@@ -120,4 +122,12 @@ test(".env.example documenta las variables nuevas sin valor", () => {
   const example = readFileSync(join(__dirname, "..", ".env.example"), "utf8");
   assert.match(example, /^SEO_PRIVATE_URL_KEY=$/m);
   assert.match(example, /^PRIVATE_PROBE_URLS=$/m);
+});
+
+test("las claves de las métricas externas llegan como secrets y los feeds como variable", () => {
+  for (const k of ["CRUX_API_KEY", "AHREFS_API_KEY", "OPEN_PAGERANK_KEY", "CLARITY_API_TOKEN", "SERPAPI_KEY"]) {
+    assert.match(WORKFLOW, new RegExp(`\\n      ${k}: \\$\\{\\{ secrets\\.${k} \\}\\}\\n`));
+    assert.doesNotMatch(WORKFLOW, new RegExp(`vars\\.${k}`));
+  }
+  assert.match(WORKFLOW, /\n      GOOGLE_ALERTS_FEEDS: \$\{\{ vars\.GOOGLE_ALERTS_FEEDS \}\}\n/);
 });

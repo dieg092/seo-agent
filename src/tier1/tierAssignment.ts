@@ -64,6 +64,11 @@ const TIER: Record<FindingType, 1 | 2 | 3> = {
   "audit-broken-link": 2,
   "audit-code": 2,
   "audit-manual": 3,
+  "cwv-field-poor": 3,
+  "security-headers-weak": 3,
+  "authority-dropped": 3,
+  "brand-mention-unlinked": 3,
+  "ux-friction": 3,
 };
 
 export function getTier(findingType: FindingType): 1 | 2 | 3 {

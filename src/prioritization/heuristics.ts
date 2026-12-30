@@ -70,6 +70,11 @@ const HEURISTICS: Record<FindingType, Heuristic> = {
   "audit-broken-link": { impactScore: 6, effortScore: 1 },
   "audit-code": { impactScore: 5, effortScore: 4 },
   "audit-manual": { impactScore: 5, effortScore: 5 },
+  "cwv-field-poor": { impactScore: 7, effortScore: 6 },
+  "security-headers-weak": { impactScore: 3, effortScore: 3 },
+  "authority-dropped": { impactScore: 5, effortScore: 3 },
+  "brand-mention-unlinked": { impactScore: 4, effortScore: 1 },
+  "ux-friction": { impactScore: 7, effortScore: 3 },
 };
 
 export function getHeuristic(findingType: FindingType): Heuristic {
