@@ -7,6 +7,7 @@ import { prisma } from "../db";
 import { addPlainTask, listOpenTasks, markTaskDone } from "../bridge/orbitaCli";
 import { planDelivery, readDeliveryState } from "./deliveryWatch";
 import { buildSnapshot, latestReview, parseOpenPrs, type OpenPr } from "./buildSnapshot";
+import { latestScorecard, toPanelLines } from "../metrics/scorecard";
 
 const REVIEWS_DIR = process.env.WEEKLY_REVIEWS_DIR ?? join(homedir(), "Projects/production/miwebdeboda/tareas/revisiones");
 
@@ -42,6 +43,10 @@ async function watchDelivery(): Promise<boolean> {
 export async function refreshProjectStatus(): Promise<number> {
   await watchDelivery();
   const data = buildSnapshot(await listOpenTasks(), latestReview(REVIEWS_DIR), new Date(), openAiPrs());
+  // Sin el scorecard el resto del estado sigue valiendo.
+  data.scorecard = await latestScorecard()
+    .then(toPanelLines)
+    .catch((error) => (console.error("estado del proyecto: scorecard", String(error).slice(0, 200)), []));
   const json = JSON.parse(JSON.stringify(data));
   await prisma.projectStatusSnapshot.upsert({ where: { id: "global" }, create: { id: "global", data: json }, update: { data: json } });
   return data.items.length;

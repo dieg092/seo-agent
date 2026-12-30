@@ -80,10 +80,11 @@ const LABELS: Record<string, string> = {
 /** Formatea una cifra del scorecard. */
 export function formatMetric(metric: string, v: number | null): string {
   if (v === null) return "—";
-  if (metric.endsWith("ingresos-cents")) return `${(v / 100).toFixed(0)} €`;
-  if (metric.endsWith("-ctr")) return `${(v * 100).toFixed(1)} %`;
-  if (metric.endsWith("-position") || metric === "crux.cls" || metric === "authority.open-pagerank") return v.toFixed(2);
-  return Math.round(v).toLocaleString("es-ES");
+  const es = (n: number, digits = 0) => new Intl.NumberFormat("es-ES", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: "always" }).format(n);
+  if (metric.endsWith("ingresos-cents")) return `${es(v / 100)} €`;
+  if (metric.endsWith("-ctr")) return `${es(v * 100, 1)} %`;
+  if (metric.endsWith("-position") || metric === "crux.cls" || metric === "authority.open-pagerank") return es(v, 2);
+  return es(Math.round(v));
 }
 
 export interface ScorecardLine {
@@ -103,6 +104,26 @@ export async function latestScorecard(): Promise<ScorecardLine[]> {
     out.push({ metric, label, value: rows[0].value, previous: rows[1]?.value ?? null });
   }
   return out;
+}
+
+/** Métricas en las que bajar es mejorar. */
+const LOWER_IS_BETTER = new Set(["scorecard.gsc-position", "crux.lcp", "crux.inp", "crux.cls", "popularity.tranco-rank"]);
+
+export interface PanelLine {
+  label: string;
+  value: string;
+  previous: string;
+  /** true: mejora respecto a la toma anterior; false: empeora; null: igual o sin anterior. */
+  better: boolean | null;
+}
+
+/** Líneas ya formateadas para el resumen de /admin/super (ProjectStatusSnapshot). */
+export function toPanelLines(lines: ScorecardLine[]): PanelLine[] {
+  return lines.map((l) => {
+    const diff = l.value !== null && l.previous !== null ? l.value - l.previous : 0;
+    const better = diff === 0 ? null : LOWER_IS_BETTER.has(l.metric) ? diff < 0 : diff > 0;
+    return { label: l.label, value: formatMetric(l.metric, l.value), previous: formatMetric(l.metric, l.previous), better };
+  });
 }
 
 export function renderScorecard(lines: ScorecardLine[]): string {

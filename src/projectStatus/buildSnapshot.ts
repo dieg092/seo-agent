@@ -55,6 +55,8 @@ export interface ProjectStatusData {
   generatedAt: string;
   review: ReviewSummary | null;
   items: StatusItem[];
+  /** Scorecard semanal (src/metrics/scorecard.ts), ya formateado. */
+  scorecard?: { label: string; value: string; previous: string; better: boolean | null }[];
 }
 
 const PRIORITY_ORDER: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
