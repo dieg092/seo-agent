@@ -31,10 +31,12 @@ test("sin URL, una operación del catálogo queda en propuesta de la IA", () => 
   assert.equal(classifyAuditFinding(f, auditUrls(f)), "audit-code");
 });
 
-test("fuera del código, esfuerzo alto o datos por confirmar: manual", () => {
+test("fuera del código o con datos por confirmar: manual; un cambio de código grande lo investiga la IA", () => {
   assert.equal(classifyAuditFinding({ ...base, title: "Perfil de Google Business", surface: "Off-Site Accounts" }, []), "audit-manual");
-  assert.equal(classifyAuditFinding({ ...base, title: "Rehacer la arquitectura", effort: "High" }, []), "audit-manual");
+  assert.equal(classifyAuditFinding({ ...base, title: "El LCP de campo empeora", effort: "High" }, []), "audit-code");
   assert.equal(classifyAuditFinding({ ...base, title: "Añadir precio", description: "Precio TO CONFIRM" }, []), "audit-manual");
+  // en rendimiento, lo «sin confirmar» lo mide la IA
+  assert.equal(classifyAuditFinding({ ...base, title: "LCP", recommendation: "Qué elemento es el LCP está TO CONFIRM." }, [], "Performance (CWV)"), "audit-code");
 });
 
 test("Info y hallazgos sin título no son tareas", () => {

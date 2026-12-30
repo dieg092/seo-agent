@@ -3,7 +3,7 @@
 // Lógica pura. Decide qué hace la IA y qué es del fundador:
 // - con operación del catálogo y URLs públicas: la IA hace el cambio y abre PR;
 // - otro cambio de código: la IA investiga y deja una propuesta;
-// - fuera del código, esfuerzo alto o datos sin confirmar: tarea manual.
+// - fuera del código o con datos sin confirmar: tarea manual (un cambio de código grande, la IA lo investiga).
 import { isPrivateUrl } from "../privacy/sitePrivacy";
 import type { Finding, FindingType } from "../prioritization/types";
 
@@ -79,12 +79,17 @@ export function slugKey(s: string): string {
     .slice(0, 80);
 }
 
-export function classifyAuditFinding(f: AuditFinding, urls: string[]): FindingType | null {
+/** Categorías donde «sin confirmar» es algo que se mide o se investiga en el código (lo hace la IA), no un dato del negocio. */
+const TECH_CATEGORY = /performance|cwv|technical|t[eé]cnic|rendimiento|images?|im[aá]genes|security|seguridad|accessib|accesib|crawl|ai crawler|agentic/i;
+
+export function classifyAuditFinding(f: AuditFinding, urls: string[], category = ""): FindingType | null {
   const severity = (f.severity ?? "").toLowerCase();
   if (severity === "info" || !f.title) return null;
   const text = [f.title, f.description, f.recommendation].filter(Boolean).join(" ");
   const inCode = (f.surface ?? "Codebase/CMS") === "Codebase/CMS";
-  if (!inCode || (f.effort ?? "").toLowerCase() === "high" || UNCONFIRMED.test(text)) return "audit-manual";
+  // al fundador solo lo que no es código o depende de datos sin confirmar; un cambio de código grande lo investiga la IA
+  if (!inCode || (UNCONFIRMED.test(text) && !TECH_CATEGORY.test(category))) return "audit-manual";
+  if ((f.effort ?? "").toLowerCase() === "high") return "audit-code";
   // El contrato prohíbe tocar canonical, noindex, robots y redirecciones: eso solo se propone.
   if (/canonical|noindex|robots|redirecci|redirect|hreflang/i.test(text)) return "audit-code";
   const op = typeof f.operation === "string" && AUDIT_OPERATIONS[f.operation] ? f.operation : guessOperation(text);
@@ -100,7 +105,7 @@ export function mapAudit(data: AuditData, engine: { source: "claudeSeoAudit" | "
     const category = cat.name ?? "General";
     for (const f of cat.findings ?? []) {
       const urls = auditUrls(f);
-      const findingType = classifyAuditFinding(f, urls);
+      const findingType = classifyAuditFinding(f, urls, category);
       if (!findingType) continue;
       const key = slugKey(f.key || f.title || "");
       if (!key) continue;
