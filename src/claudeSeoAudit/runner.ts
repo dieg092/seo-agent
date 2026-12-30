@@ -101,6 +101,8 @@ export function buildPrompt(outDir: string, hasPrevious: boolean, engine: AuditE
     `- "key": identificador corto en kebab-case del problema.${hasPrevious ? ` Si es el mismo problema que uno de previous-keys${engine.suffix}.json (en ${outDir}), reutiliza su key exacta.` : ""}`,
     '- "urls": las URLs públicas de miwebdeboda.com afectadas (completas, con https). Lista vacía si es de todo el sitio.',
     `- "operation": uno de ${Object.keys(AUDIT_OPERATIONS).map((o) => `"${o}"`).join(", ")} si el arreglo es solo eso en esas URLs; si no, null.`,
+    '- "plain": qué pasa explicado a alguien que no sabe nada de SEO ni de programación, en 2 o 3 frases cortas, sin siglas sin explicar (si dices LCP, di qué es) y diciendo por qué le importa al negocio.',
+    '- "steps": la lista de pasos para arreglarlo, en orden, uno por acción, para un novato. Si lo hace una persona fuera del código (cuentas, perfiles, directorios), cada paso dice dónde entrar (URL completa), qué pulsar y qué escribir; si hay que elegir, elige tú y dilo. Si es un cambio de código, qué hay que cambiar y dónde, en palabras llanas. Nunca «revisar», «valorar» o «considerar» sin decir qué hacer.',
     "Usa severity \"Info\" para lo que está bien o no requiere acción.",
   ].join("\n");
 }

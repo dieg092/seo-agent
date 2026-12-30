@@ -21,6 +21,10 @@ export interface AuditFinding {
   key?: string;
   urls?: unknown;
   operation?: unknown;
+  /** Qué pasa, para alguien que no sabe de SEO. */
+  plain?: string;
+  /** Pasos fáciles, en orden. */
+  steps?: unknown;
 }
 
 export interface AuditData {
@@ -122,6 +126,8 @@ export function mapAudit(data: AuditData, engine: { source: "claudeSeoAudit" | "
           description: f.description ?? null,
           recommendation: f.recommendation ?? null,
           verify: f.verify_check ?? null,
+          plain: typeof f.plain === "string" ? f.plain : null,
+          steps: Array.isArray(f.steps) ? f.steps.filter((x): x is string => typeof x === "string").slice(0, 12) : null,
           ...(urls[0] ? { url: urls[0] } : {}),
           urls,
           auditDate,
