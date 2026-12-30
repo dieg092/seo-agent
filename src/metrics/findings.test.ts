@@ -6,6 +6,7 @@ import { getCatalogEntry } from "../prioritization/catalog";
 import { getHeuristic } from "../prioritization/heuristics";
 import { getTier } from "../tier1/tierAssignment";
 import { buildContract, renderDescription } from "../bridge/contract";
+import { toPanelLines } from "./scorecard";
 
 const T = new Date("2026-12-28T06:00:00Z");
 const snap = (metric: string, subject: string, value: number | null, extra: Partial<Snap> = {}): Snap => ({ capturedAt: T, metric, subject, value, text: null, detail: null, ...extra });
@@ -88,4 +89,22 @@ test("los tipos nuevos están en el catálogo, las heurísticas y los tiers, y l
     assert.match(text, /### Cómo sabes que ya está/);
   }
   assert.match(renderDescription(buildContract({ id: "x", stableKey: "a".repeat(64), findingType: "brand-mention-unlinked", title: "t", detail: all[2].detail, page: null, operation: "manual", autonomy: "A3", lane: "links", severity: "low" }, { now: T, changeId: "c" })), /Te toca a ti/);
+});
+
+test("toPanelLines formatea y sabe en qué métricas bajar es mejorar", () => {
+  const lines = toPanelLines([
+    { metric: "scorecard.funnel-pagos", label: "Pagos (28 d)", value: 3, previous: 1 },
+    { metric: "scorecard.gsc-position", label: "Posición media", value: 30, previous: 41.9 },
+    { metric: "scorecard.gsc-ctr", label: "CTR", value: 0.012, previous: null },
+    { metric: "crux.lcp", label: "LCP", value: 3000, previous: 2500 },
+  ]);
+  assert.deepEqual(
+    lines.map((l) => [l.value, l.previous, l.better]),
+    [
+      ["3", "1", true],
+      ["30,00", "41,90", true],
+      ["1,2 %", "—", null],
+      ["3.000", "2.500", false],
+    ],
+  );
 });
