@@ -183,3 +183,20 @@ test("la descripción dice qué pasa, qué hacer, quién y cómo comprobarlo", a
   const ai = renderDescription({ ...base, operation: "investigation", evidence: { description: "LCP de 3,4 s" } });
   assert.ok(ai.startsWith("**Lo investiga la IA**"));
 });
+
+test("toda tarea dice quién la hace, qué pasa, el objetivo y qué hay que hacer, en cualquier operación", async () => {
+  const { renderDescription, OPERATION_SCOPES, OPERATION_TEXT } = await import("./contract");
+  const ops = [...Object.keys(OPERATION_SCOPES), "investigation", "proposal", "manual", "revert-change"];
+  for (const op of ops) {
+    assert.ok(OPERATION_TEXT[op], `falta OPERATION_TEXT de ${op}`);
+    const c = {
+      contractVersion: 1, findingStableKey: "k", findingType: "x", changeId: "c", operation: op, autonomy: op === "manual" ? "A3" : "A2", lane: "technical",
+      repo: "r", objective: "Algo pasa", queries: [], urls: [], allowedPaths: OPERATION_SCOPES[op]?.allowedPaths ?? [], maxFilesChanged: 0, maxLinesChanged: 0,
+      constraints: [], forbiddenSkills: [], tainted: false, risk: "low", tests: [], acceptance: ["ok"], publishPolicy: "pr-only", rollbackPolicy: "",
+      notBefore: null, expiresAt: "2027-01-29T00:00:00Z", evidence: {},
+    } as unknown as import("./contract").SeoTaskContract;
+    const d = renderDescription(c);
+    assert.match(d, /^\*\*(Te toca a ti|Lo hace la IA|Lo investiga la IA)/, op);
+    for (const h of ["**Qué pasa:**", "**Objetivo:**", "**Qué hay que hacer:**", "Hecho cuando:"]) assert.ok(d.includes(h), `${op}: ${h}`);
+  }
+});
