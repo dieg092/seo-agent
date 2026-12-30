@@ -44,7 +44,7 @@ export function planDelivery(state: DeliveryState, open: { id: string; title: st
         title: CI_TITLE,
         priority: "urgent",
         labels: LABELS,
-        description: `La CI de main de wedding-invite-2 falla en ${ci.sha?.slice(0, 7) ?? "el último commit"} (${ci.url}). Mientras siga en rojo no se despliega nada.\n\nLo que dice la CI: ${ci.excerpt || "sin detalle"}\n\nHecho cuando: la CI de main está en verde.`,
+        description: `**Lo hace la IA** y abre un PR. Tú no tienes que hacer nada.\n\n**Qué pasa:** la CI de main de wedding-invite-2 falla en ${ci.sha?.slice(0, 7) ?? "el último commit"} (${ci.url}). Lo que dice: ${ci.excerpt || "sin detalle"}\n**Objetivo:** que main vuelva a verde; mientras siga en rojo no se despliega nada.\n**Qué hay que hacer:** la IA encuentra el error y lo corrige con el cambio más pequeño.\n\nHecho cuando: la CI de main está en verde (esta tarea se cierra sola).`,
         aiPrompt: `La CI de main de wedding-invite-2 está en rojo (${ci.url}) y bloquea los despliegues. Encuentra el error, corrígelo con el cambio más pequeño posible (si es un test que se ha quedado viejo, arregla el test; si es el código, el código), compruébalo en local y guarda con un commit. Lo que dice la CI: ${ci.excerpt || "mira el log del run"}`,
       });
   } else if (ci?.conclusion === "success") close((t) => t === CI_TITLE);
@@ -60,7 +60,7 @@ export function planDelivery(state: DeliveryState, open: { id: string; title: st
           title,
           priority: "high",
           labels: LABELS,
-          description: `El despliegue de ${sha.slice(0, 7)} espera tu huella: el commit toca ficheros protegidos.\n\n1. \`cd ~/Projects/infra/miwebdeboda-deploy && bash scripts/aprobar.sh huella ${sha}\`\n2. Nada más: el siguiente despliegue sale solo.\n\nHecho cuando: el despliegue termina en verde (esta tarea se cierra sola).`,
+          description: `**Te toca a ti.** Las huellas solo las firma el fundador.\n\n**Qué pasa:** el despliegue de ${sha.slice(0, 7)} está parado porque el commit toca ficheros protegidos.\n**Objetivo:** que lo fusionado llegue a producción.\n**Qué hay que hacer:**\n1. \`cd ~/Projects/infra/miwebdeboda-deploy && bash scripts/aprobar.sh huella ${sha}\`\n2. Nada más: el despliegue sale solo.\n\nHecho cuando: el despliegue termina en verde (esta tarea se cierra sola).`,
         });
       close((t) => t.startsWith(HUELLA_PREFIX) && t !== title);
     } else if (!(ci?.conclusion === "failure" && /CI de main/i.test(d.excerpt)) && !has((t) => t === DEPLOY_TITLE).length) {
@@ -70,7 +70,8 @@ export function planDelivery(state: DeliveryState, open: { id: string; title: st
         title: DEPLOY_TITLE,
         priority: "high",
         labels: LABELS,
-        description: `El último despliegue ha fallado (${d.url}).\n\nLo que dice: ${d.excerpt || "sin detalle"}\n\nHecho cuando: un despliegue termina en verde (esta tarea se cierra sola).`,
+        description: `**Lo investiga la IA.** Tú no tienes que hacer nada.\n\n**Qué pasa:** el último despliegue ha fallado (${d.url}). Lo que dice: ${d.excerpt || "sin detalle"}\n**Objetivo:** que lo fusionado llegue a producción.\n**Qué hay que hacer:** la IA mira el paso en rojo; si es del código lo arregla con un PR, y si es de la plataforma deja en un comentario qué ha pasado.\n\nHecho cuando: un despliegue termina en verde (esta tarea se cierra sola).`,
+        aiPrompt: `El último despliegue a producción de miwebdeboda.com ha fallado (${d.url}). Lo que dice: ${d.excerpt || "mira el log del run con gh run view --log-failed"}. Si el fallo es del código de wedding-invite-2, corrígelo con el cambio más pequeño, compruébalo en local y guarda con un commit. Si es de la plataforma (red, Vercel, cuota), no cambies código: explica en el comentario final qué ha pasado y si basta con relanzarlo.`,
       });
     }
   } else if (d?.conclusion === "success") close((t) => t.startsWith(HUELLA_PREFIX) || t === DEPLOY_TITLE);

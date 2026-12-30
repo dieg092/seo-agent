@@ -328,6 +328,29 @@ function findingText(evidence: unknown): { what?: string; todo?: string; verify?
   return { what: str("description"), todo: str("recommendation"), verify: str("verify"), severity: str("severity"), effort: str("effort"), surface: str("surface") };
 }
 
+/**
+ * Para cada operación, el objetivo y lo que se hace, en palabras del fundador. Se usa cuando el hallazgo no trae su propia
+ * recomendación. Toda operación del catálogo tiene que estar aquí (lo comprueba contract.test.ts).
+ */
+export const OPERATION_TEXT: Readonly<Record<string, { goal: string; todo: string }>> = {
+  "meta-title-description": { goal: "que Google muestre un título y una descripción que inviten a entrar", todo: "La IA reescribe el title y la meta description de esas páginas y abre un PR." },
+  "image-alt": { goal: "que las imágenes se entiendan sin verlas (accesibilidad y Google Imágenes)", todo: "La IA escribe el texto alternativo de las imágenes que no lo tienen y abre un PR." },
+  "internal-links-batch": { goal: "que las páginas se pasen autoridad entre ellas y Google las encuentre", todo: "La IA añade enlaces internos entre artículos relacionados y abre un PR." },
+  "broken-internal-link-fix": { goal: "que no haya enlaces internos que lleven a páginas rotas", todo: "La IA cambia los enlaces rotos por la página correcta y abre un PR." },
+  "jsonld-fix": { goal: "que Google entienda bien la página (datos estructurados válidos)", todo: "La IA corrige el JSON-LD de esas páginas y abre un PR." },
+  "sitemap-drop-dead-url": { goal: "que el sitemap solo tenga páginas que existen", todo: "La IA quita del sitemap las URLs que ya no existen y abre un PR." },
+  "content-improve": { goal: "que el artículo responda mejor a lo que se busca y suba en Google", todo: "La IA mejora el contenido del artículo con datos comprobados y abre un PR." },
+  "content-prepublish-fix": { goal: "que el artículo salga sin fallos editoriales", todo: "La IA corrige lo que señaló la revisión editorial antes de publicar y abre un PR." },
+  "robots-restore-sitemap-directive": { goal: "que los buscadores encuentren el sitemap", todo: "La IA vuelve a poner la línea Sitemap en robots.txt y abre un PR." },
+  "revert-change": { goal: "deshacer un cambio que empeoró los datos", todo: "La IA revierte ese cambio y abre un PR." },
+  investigation: { goal: "saber la causa y el arreglo antes de tocar nada", todo: "La IA investiga la causa y deja en un comentario el cambio exacto que propone (sin tocar el código)." },
+  proposal: { goal: "tener un cambio concreto listo para aprobar", todo: "La IA prepara la propuesta de cambio y la deja en un comentario para que la apruebes." },
+  manual: {
+    goal: "resolver algo que la IA no puede hacer sola",
+    todo: "1. Abre las URLs de «Dónde». 2. Comprueba lo que cuenta «Qué pasa». 3. Arréglalo, o cierra la tarea con un comentario si no es un problema.",
+  },
+};
+
 const SURFACE: Record<string, string> = { "Off-Site Accounts": "fuera de la web (perfiles y cuentas externas)", "Hosting/DNS": "en el hosting o el DNS", "Codebase/CMS": "en el código de la web" };
 
 /**
@@ -342,11 +365,13 @@ export function renderDescription(c: SeoTaskContract): string {
     : c.allowedPaths.length
       ? "**Lo hace la IA** y abre un PR. Tú no tienes que hacer nada (si la tarea lleva «propuesta», apruébala)."
       : "**Lo investiga la IA** y deja en un comentario la causa y el cambio que propone. Tú no tienes que hacer nada (si lleva «propuesta», apruébala).";
+  const op = OPERATION_TEXT[c.operation] ?? OPERATION_TEXT[manual ? "manual" : "investigation"]!;
   return [
     who,
     "",
     `**Qué pasa:** ${f.what ?? c.objective}`,
-    f.todo ? `**Qué hay que hacer:** ${f.todo}` : null,
+    `**Objetivo:** ${op.goal}.`,
+    `**Qué hay que hacer:** ${f.todo ?? op.todo}`,
     f.verify ? `**Cómo comprobar que está bien:** ${f.verify}` : null,
     c.urls.length ? `**Dónde:** ${c.urls.slice(0, 5).join(", ")}` : null,
     f.severity || f.effort ? `**Gravedad:** ${f.severity ?? "—"} · **Esfuerzo:** ${f.effort ?? "—"}` : null,
