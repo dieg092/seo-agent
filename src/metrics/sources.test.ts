@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bareDomain,
+  fetchDomainCreated,
   fetchCruxP75,
   gradeRank,
   parseAhrefsDr,
@@ -104,4 +105,12 @@ test("parsePosthogFriction pasa a porcentaje de sesiones por ruta", () => {
   const rows = parsePosthogFriction({ columns: ["path", "sessions", "rage", "dead"], results: [["/precios", 40, 3, 8], [null, 10, 1, 1]] });
   assert.deepEqual(rows, [{ url: "https://miwebdeboda.com/precios", sessions: 40, rageClickPct: 7.5, deadClickPct: 20, quickBackPct: null }]);
   assert.throws(() => parsePosthogFriction({ columns: ["path"], results: [] }));
+});
+
+test("fetchDomainCreated reintenta los 429 y da null en 404", async () => {
+  let calls = 0;
+  const flaky: HttpFetch = async () => (++calls < 3 ? { status: 429, text: "" } : { status: 200, text: JSON.stringify({ events: [{ eventAction: "registration", eventDate: "2026-10-10T00:00:00Z" }] }) });
+  assert.equal((await fetchDomainCreated("x.com", flaky, 0))?.toISOString(), "2026-10-10T00:00:00.000Z");
+  assert.equal(calls, 3);
+  assert.equal(await fetchDomainCreated("x.es", async () => ({ status: 404, text: "" }), 0), null);
 });
