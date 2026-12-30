@@ -80,7 +80,9 @@ const LABELS: Record<string, string> = {
 /** Formatea una cifra del scorecard. */
 export function formatMetric(metric: string, v: number | null): string {
   if (v === null) return "—";
-  const es = (n: number, digits = 0) => new Intl.NumberFormat("es-ES", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: "always" }).format(n);
+  // useGrouping "always": en es-ES los números de 4 cifras no llevan punto por defecto (la lib de TS aún lo tipa como boolean).
+  const es = (n: number, digits = 0) =>
+    new Intl.NumberFormat("es-ES", { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: "always" } as unknown as Intl.NumberFormatOptions).format(n);
   if (metric.endsWith("ingresos-cents")) return `${es(v / 100)} €`;
   if (metric.endsWith("-ctr")) return `${es(v * 100, 1)} %`;
   if (metric.endsWith("-position") || metric === "crux.cls" || metric === "authority.open-pagerank") return es(v, 2);

@@ -159,10 +159,17 @@ export function parseOpenPageRank(body: unknown): Map<string, number> {
 // ---------------------------------------------------------------- RDAP y Tranco
 
 /** Fecha de alta del dominio (RDAP, sin clave). */
-export async function fetchDomainCreated(domain: string, http: HttpFetch = defaultHttpFetch): Promise<Date | null> {
-  const res = await http(`https://rdap.org/domain/${encodeURIComponent(domain)}`, { headers: { accept: "application/rdap+json" } });
-  if (res.status === 404) return null;
-  return parseRdapCreated(json(res, "RDAP"));
+export async function fetchDomainCreated(domain: string, http: HttpFetch = defaultHttpFetch, retryDelayMs = 4_000): Promise<Date | null> {
+  // rdap.org corta con 429 en ráfagas: hasta 3 intentos. 404 = el registro no publica RDAP (p. ej. .es).
+  for (let attempt = 0; ; attempt++) {
+    const res = await http(`https://rdap.org/domain/${encodeURIComponent(domain)}`, { headers: { accept: "application/rdap+json" } });
+    if (res.status === 404) return null;
+    if (res.status === 429 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
+      continue;
+    }
+    return parseRdapCreated(json(res, "RDAP"));
+  }
 }
 
 export function parseRdapCreated(body: unknown): Date | null {
