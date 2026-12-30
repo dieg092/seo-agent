@@ -19,6 +19,7 @@ import {
   fetchDomainCreated,
   fetchObservatory,
   fetchOpenPageRank,
+  fetchPosthogFriction,
   fetchSerp,
   fetchSerpApiLeft,
   fetchTrancoRank,
@@ -66,6 +67,9 @@ export interface MetricsEnv {
   ahrefsKey?: string;
   openPageRankKey?: string;
   clarityToken?: string;
+  posthogKey?: string;
+  posthogProjectId?: string;
+  posthogHost?: string;
   serpApiKey?: string;
   alertsFeeds?: string[];
 }
@@ -78,6 +82,9 @@ export function metricsEnvFromProcess(env: NodeJS.ProcessEnv = process.env): Met
     ahrefsKey: v("AHREFS_API_KEY"),
     openPageRankKey: v("OPEN_PAGERANK_KEY"),
     clarityToken: v("CLARITY_API_TOKEN"),
+    posthogKey: v("POSTHOG_PERSONAL_API_KEY"),
+    posthogProjectId: v("POSTHOG_PROJECT_ID"),
+    posthogHost: v("POSTHOG_HOST"),
     serpApiKey: v("SERPAPI_KEY"),
     alertsFeeds: v("GOOGLE_ALERTS_FEEDS")
       ?.split(/[\s,]+/)
@@ -245,12 +252,27 @@ export const COLLECTORS: Collector[] = [
         const url = publicSiteUrl(p.url);
         if (!url) continue;
         rows.push({
-          metric: "clarity.friction",
+          metric: "ux.friction",
           subject: url,
           value: p.sessions,
           source: "clarity",
           detail: { rageClickPct: p.rageClickPct, deadClickPct: p.deadClickPct, quickBackPct: p.quickBackPct },
         });
+      }
+      return rows;
+    },
+  },
+  {
+    source: "posthog",
+    cadence: "daily",
+    needs: "posthogKey",
+    run: async (env, http) => {
+      if (!env.posthogProjectId) throw new SkipSource("falta POSTHOG_PROJECT_ID");
+      const rows: Row[] = [];
+      for (const p of await fetchPosthogFriction({ key: env.posthogKey!, projectId: env.posthogProjectId, host: env.posthogHost }, http)) {
+        const url = publicSiteUrl(p.url);
+        if (!url) continue;
+        rows.push({ metric: "ux.friction", subject: url, value: p.sessions, source: "posthog", detail: { rageClickPct: p.rageClickPct, deadClickPct: p.deadClickPct, days: 7 } });
       }
       return rows;
     },

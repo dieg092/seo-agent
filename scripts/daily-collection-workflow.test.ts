@@ -125,7 +125,7 @@ test(".env.example documenta las variables nuevas sin valor", () => {
 });
 
 test("las claves de las métricas externas llegan como secrets y los feeds como variable", () => {
-  for (const k of ["CRUX_API_KEY", "AHREFS_API_KEY", "OPEN_PAGERANK_KEY", "CLARITY_API_TOKEN", "SERPAPI_KEY"]) {
+  for (const k of ["CRUX_API_KEY", "AHREFS_API_KEY", "OPEN_PAGERANK_KEY", "CLARITY_API_TOKEN", "POSTHOG_PERSONAL_API_KEY", "SERPAPI_KEY"]) {
     assert.match(WORKFLOW, new RegExp(`\\n      ${k}: \\$\\{\\{ secrets\\.${k} \\}\\}\\n`));
     assert.doesNotMatch(WORKFLOW, new RegExp(`vars\\.${k}`));
   }

@@ -171,14 +171,14 @@ export function mentionFindings(snaps: Snap[], now: Date): Finding[] {
     });
 }
 
-/** Clarity: páginas propias con muchos clics de rabia o clics muertos en el último día con datos. */
+/** PostHog (o Clarity): páginas públicas con muchas sesiones con clics de rabia o clics muertos. */
 export const FRICTION_MIN_SESSIONS = 20;
 export const RAGE_PCT = 5;
 export const DEAD_PCT = 15;
 
 export function frictionFindings(snaps: Snap[]): Finding[] {
   const findings: Finding[] = [];
-  for (const s of latestBy(snaps.filter((x) => x.metric === "clarity.friction")).values()) {
+  for (const s of latestBy(snaps.filter((x) => x.metric === "ux.friction")).values()) {
     if ((s.value ?? 0) < FRICTION_MIN_SESSIONS) continue;
     const d = (s.detail ?? {}) as { rageClickPct?: number | null; deadClickPct?: number | null };
     const rage = d.rageClickPct ?? 0;
@@ -194,15 +194,15 @@ export function frictionFindings(snaps: Snap[]): Finding[] {
         sessions: s.value,
         rageClickPct: rage,
         deadClickPct: dead,
-        plain: `En Clarity, muchas visitas de esta página hacen clics repetidos con prisa (algo no responde) o pulsan cosas que no hacen nada. Es gente que quería avanzar y no pudo.`,
+        plain: `En la analítica de comportamiento, muchas visitas de esta página hacen clics repetidos con prisa (algo no responde) o pulsan cosas que no hacen nada. Es gente que quería avanzar y no pudo.`,
         steps: [
-          "Abrir Clarity → Grabaciones, filtrar por esta URL y por «Clics de rabia» o «Clics muertos», y ver 3-5 sesiones.",
+          "Abrir PostHog → Product analytics → eventos $rageclick y $dead_click de esta ruta (o su mapa de calor en la Toolbar) y ver qué elemento pulsan.",
           "Apuntar qué elemento pulsan y qué esperaban que pasara.",
           "Proponer el arreglo (hacerlo clicable, quitar lo que parece botón y no lo es, o arreglar lo que falla).",
         ],
         verify: "En la semana siguiente al arreglo, el porcentaje baja de los umbrales y el hallazgo se cierra solo.",
       },
-      sourceRefId: `clarity:${s.capturedAt.toISOString().slice(0, 10)}`,
+      sourceRefId: `ux:${s.capturedAt.toISOString().slice(0, 10)}`,
     });
   }
   return findings;
@@ -217,11 +217,11 @@ export async function computeMetricFindings(now: Date = new Date()): Promise<Fin
   const snaps = await prisma.metricSnapshot.findMany({
     where: {
       capturedAt: { gte: new Date(now.getTime() - 120 * DAY) },
-      metric: { in: ["crux.lcp", "crux.inp", "crux.cls", "crux-history.lcp", "crux-history.inp", "crux-history.cls", "observatory.score", "authority.ahrefs-dr", "brand.mention", "clarity.friction"] },
+      metric: { in: ["crux.lcp", "crux.inp", "crux.cls", "crux-history.lcp", "crux-history.inp", "crux-history.cls", "observatory.score", "authority.ahrefs-dr", "brand.mention", "ux.friction"] },
     },
     select: { capturedAt: true, metric: true, subject: true, value: true, text: true, detail: true },
   });
-  // Clarity y CrUX: solo cuenta la toma de los últimos 14 días (si una fuente deja de correr, su hallazgo se cierra).
-  const fresh = snaps.filter((s) => !/^(crux|clarity)/.test(s.metric) || now.getTime() - s.capturedAt.getTime() <= 14 * DAY);
+  // Fricción y CrUX: solo cuenta la toma de los últimos 14 días (si una fuente deja de correr, su hallazgo se cierra).
+  const fresh = snaps.filter((s) => !/^(crux|crux-history|ux)\./.test(s.metric) || now.getTime() - s.capturedAt.getTime() <= 14 * DAY);
   return metricFindings(fresh, now);
 }
