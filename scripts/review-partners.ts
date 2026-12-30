@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { bareDomain } from "../src/metrics/sources";
 import { parseCsv } from "../src/metrics/partners";
 import { claudeRunner } from "../src/editorial/evaluator";
+import { parseLessons } from "../src/partners/followup";
 import {
   REVIEW_SYSTEM,
   buildReviewPrompt,
@@ -36,6 +37,8 @@ async function main() {
   const latest = readdirSync(growth).filter((f) => /^socios-\d{4}-\d{2}-\d{2}\.md$/.test(f)).sort().pop();
   if (!latest) throw new Error("no hay puntuación: ejecuta antes pnpm partners:score");
   const scores = parseScoresTable(readFileSync(join(growth, latest), "utf8"));
+  const lessonsFile = join(growth, "socios-lecciones.md");
+  const lessons = existsSync(lessonsFile) ? parseLessons(readFileSync(lessonsFile, "utf8")) : [];
 
   const only = new Set((arg("domains") ?? "").split(",").filter(Boolean).map(bareDomain));
   const allowed = flag("all") ? ["contactar", "quizá"] : ["contactar"];
@@ -74,7 +77,7 @@ async function main() {
         console.log(`- ${domain}: ${stop}`);
         continue;
       }
-      const review = (await claudeRunner({ system: REVIEW_SYSTEM, user: buildReviewPrompt(ctx, signals), schema: reviewSchema })) as Review;
+      const review = (await claudeRunner({ system: REVIEW_SYSTEM, user: buildReviewPrompt(ctx, signals, lessons), schema: reviewSchema })) as Review;
       const warnings = checkReview(review, signals, isPersonType(ctx.type, ctx.person));
       items.push({ ctx, signals, stop: null, review, warnings });
       console.log(`- ${domain}: ${review.verdict}${warnings.length ? ` (${warnings.length} avisos)` : ""}`);

@@ -202,10 +202,11 @@ page_kind_evidence: 1-3 frases LITERALES del texto que demuestren qué es la pá
 reasons: por qué ese veredicto, frases cortas y concretas con datos (tráfico, tipo de enlace, acuerdo existente).
 Responde solo con el JSON pedido.`;
 
-export function buildReviewPrompt(ctx: PartnerContext, s: PageSignals): string {
+export function buildReviewPrompt(ctx: PartnerContext, s: PageSignals, lessons: string[] = []): string {
   const fmt = (n: number | null) => (n == null ? "sin dato" : n.toLocaleString("es-ES"));
   return [
     `Hechos del producto (lo único que se puede afirmar):\n${PRODUCT_FACTS.map((f) => `- ${f}`).join("\n")}`,
+    `Lecciones de socios anteriores (tenlas en cuenta):\n${lessons.length ? lessons.slice(-40).map((l) => `- ${l}`).join("\n") : "- todavía ninguna"}`,
     `Socio: ${ctx.domain} · página ${ctx.url}`,
     `Persona o redacción: ${ctx.person || "sin dato"} · contacto: ${ctx.contact || "sin dato"} · tipo: ${ctx.type || "sin dato"}`,
     `Por qué se apuntó (puede estar equivocado, compruébalo): ${ctx.reason || "sin dato"}${ctx.fit ? ` · encaje: ${ctx.fit}` : ""}`,
