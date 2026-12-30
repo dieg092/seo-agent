@@ -1038,3 +1038,21 @@ model ProjectStatusSnapshot {
 
   @@schema("seo_agent")
 }
+
+// Métricas de fuentes externas y del scorecard semanal (src/metrics): una fila por
+// métrica, sujeto (dominio, URL u «site») y toma. Lo que sale de webs de terceros
+// se guarda como cifra, nunca como texto.
+model MetricSnapshot {
+  id         String   @id @default(uuid())
+  capturedAt DateTime @default(now())
+  metric     String
+  subject    String
+  value      Float?
+  text       String?
+  source     String
+  detail     Json?
+
+  @@index([metric, subject, capturedAt])
+  @@index([capturedAt])
+  @@schema("seo_agent")
+}

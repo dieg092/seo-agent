@@ -96,6 +96,14 @@ const CATALOG: Record<FindingType, CatalogEntry> = {
   // Fase 5 (src/strategy/keywords.ts): propuestas, nunca código directo.
   "commercial-page-missing": { severity: "high", confidence: "derived", autonomy: "A2", lane: "strategy", operation: null, indexationRisk: false },
   "topic-cluster-gap": { severity: "medium", confidence: "derived", autonomy: "A2", lane: "content", operation: null, indexationRisk: false },
+  // Métricas externas (src/metrics). CrUX y Observatory son medidas (observed); el arreglo es código, así que propuesta.
+  "cwv-field-poor": { severity: "medium", confidence: "observed", autonomy: "A2", lane: "technical", operation: null, indexationRisk: false },
+  "security-headers-weak": { severity: "low", confidence: "observed", autonomy: "A2", lane: "technical", operation: null, indexationRisk: false },
+  // Investigaciones de solo lectura: la IA busca la causa y no toca código.
+  "authority-dropped": { severity: "medium", confidence: "derived", autonomy: "A1", lane: "links", operation: "investigation", indexationRisk: false },
+  "ux-friction": { severity: "medium", confidence: "observed", autonomy: "A1", lane: "strategy", operation: "investigation", indexationRisk: false },
+  // Pedir el enlace es un correo a un tercero: lo hace el fundador.
+  "brand-mention-unlinked": { severity: "low", confidence: "observed", autonomy: "A3", lane: "links", operation: "manual", indexationRisk: false },
 };
 
 export function getCatalogEntry(findingType: FindingType): CatalogEntry {

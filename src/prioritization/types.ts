@@ -17,7 +17,8 @@ export type FindingSource =
   | "competitors"
   | "editorial"
   | "claudeSeoAudit"
-  | "geoSeoAudit";
+  | "geoSeoAudit"
+  | "metrics";
 
 export type FindingType =
   | "sitemap-malformed"
@@ -82,7 +83,13 @@ export type FindingType =
   | "audit-jsonld"
   | "audit-broken-link"
   | "audit-code"
-  | "audit-manual";
+  | "audit-manual"
+  // Métricas externas (src/metrics): CrUX, Observatory, Ahrefs, Google Alerts y Clarity.
+  | "cwv-field-poor"
+  | "security-headers-weak"
+  | "authority-dropped"
+  | "brand-mention-unlinked"
+  | "ux-friction";
 
 export interface Finding {
   source: FindingSource;

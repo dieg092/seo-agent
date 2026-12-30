@@ -26,6 +26,7 @@ import {
 } from "../opportunity/lifecycle";
 import type { Finding, FindingSource } from "./types";
 import { computeAnnexBFindings } from "../detectors/loadAnnexB";
+import { computeMetricFindings } from "../metrics/findings";
 
 export const ALL_FINDING_SOURCES: FindingSource[] = [
   "sitemap",
@@ -42,6 +43,7 @@ export const ALL_FINDING_SOURCES: FindingSource[] = [
   "dataQuality",
   "funnel",
   "strategy",
+  "metrics",
 ];
 
 function aggregateClicksByPage(rows: { page: string; clicks: number }[]): { page: string; clicks: number }[] {
@@ -163,6 +165,7 @@ export async function computeCurrentFindings(opts: { annexB?: boolean; now?: Dat
   findings.push(...extractHighImpressionLowPositionFindings(recentPageStats));
 
   if (annexB) findings.push(...(await computeAnnexBFindings(opts.now)));
+  if (annexB) findings.push(...(await computeMetricFindings(opts.now)));
 
   return findings;
 }
