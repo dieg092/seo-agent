@@ -1,21 +1,24 @@
 // src/partners/followup.ts
-// Seguimiento de los socios contactados: lee sus respuestas, decide con el mismo sentido
-// crítico que la primera revisión qué tiene sentido proponer (para ellos y para nosotros),
-// responde, recuerda una sola vez si no contestan, cierra y aprende. Cada decisión deja una
-// lección que se añade a las siguientes revisiones (lessons). Lógica pura: sin red ni disco.
+// Seguimiento de los socios contactados. Lee sus respuestas y razona con el mismo sentido
+// crítico que la primera revisión: qué han dicho, qué quieren, qué tiene sentido para ellos y
+// para nosotros. Después prepara una respuesta y la deja en una tarea de Órbita (proyecto
+// «Socios") para el fundador. No envía nada ni crea códigos: eso lo hace el fundador. Si no
+// contestan, propone un solo recordatorio y luego cierra. Cada caso deja una lección que leen
+// las siguientes revisiones. Lógica pura: sin red ni disco.
 import { PRODUCT_FACTS } from "./review";
 import { figures } from "../editorial/claims";
 
 export const REMINDER_AFTER_DAYS = 14;
 export const CLOSE_AFTER_REMINDER_DAYS = 14;
 export const MAX_LESSONS_IN_PROMPT = 40;
+export const ORBITA_PROJECT = "Socios";
 
-/** Lo que la IA puede ofrecer sola. Nada de dinero, comisiones ni enlaces a cambio de algo. */
+/** Lo que se puede proponer (lo crea el fundador si quiere). Nada de dinero, comisiones ni enlaces a cambio de algo. */
 export const OFFERS = {
   ninguna: "nada",
-  premium_prueba: "Premium gratis para que lo prueben (código del 100 %, 2 usos, caduca en 60 días)",
-  codigo_lectores: "un 20 % de descuento para sus lectores (código sin límite de usos, caduca en 6 meses)",
-  sorteo: "un sorteo de 3 Premium para sus seguidores (código del 100 %, 3 usos, caduca en 60 días)",
+  premium_prueba: "Premium gratis para que lo prueben",
+  codigo_lectores: "un descuento para sus lectores",
+  sorteo: "un sorteo de Premium para sus seguidores",
 } as const;
 export type Offer = keyof typeof OFFERS;
 
@@ -28,19 +31,30 @@ export interface ThreadMessage {
   from?: string;
 }
 
+export interface Proposal {
+  kind: "respuesta" | "recordatorio";
+  taskId: string;
+  subject: string;
+  text: string;
+  to: string | null;
+  at: string;
+}
+
 export interface Thread {
   domain: string;
   url: string;
   person: string;
   channel: "email" | "form";
   to: string | null;
+  /** Página de contacto si se escribe por formulario. */
+  contactUrl?: string | null;
   /** Dominios de los que puede llegar su respuesta (genbeta.com, webedia-group.com…). */
   replyDomains: string[];
-  status: "esperando" | "en_conversacion" | "recordatorio_enviado" | "cerrado";
+  status: "esperando" | "pendiente_fundador" | "en_conversacion" | "recordatorio_enviado" | "cerrado";
   outcome: string | null;
   reminders: number;
   messages: ThreadMessage[];
-  codes: string[];
+  proposal?: Proposal | null;
   notes: string;
 }
 
@@ -53,7 +67,7 @@ export interface IncomingMail {
   date: string;
 }
 
-const domainOf = (addr: string) => addr.toLowerCase().match(/@([a-z0-9.-]+)/)?.[1]?.replace(/^(mail|email|e)\./, "") ?? "";
+const domainOf = (addr: string) => addr.toLowerCase().match(/@([a-z0-9.-]+)/)?.[1] ?? "";
 const belongs = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
 
 /** A qué hilo pertenece un correo: por In-Reply-To o por el dominio del remitente. */
@@ -71,38 +85,56 @@ export function matchThread(mail: IncomingMail, threads: Thread[]): Thread | nul
 export const alreadyHas = (t: Thread, mail: IncomingMail) =>
   t.messages.some((m) => m.dir === "in" && ((mail.messageId && m.messageId === mail.messageId) || (m.at === mail.date && m.subject === mail.subject)));
 
-const daysBetween = (a: string, b: Date) => (b.getTime() - new Date(a).getTime()) / 86_400_000;
+const daysSince = (a: string, now: Date) => (now.getTime() - new Date(a).getTime()) / 86_400_000;
 
-export type DueAction = "recordatorio" | "cerrar_sin_respuesta" | null;
+export type DueAction = "proponer_recordatorio" | "cerrar_sin_respuesta" | null;
 
-/** Qué toca si no contestan: un solo recordatorio a los 14 días y cerrar 14 días después. */
+/** Sin respuesta a nuestro último mensaje: se propone un recordatorio a los 14 días; tras él, se cierra a los 14. */
 export function dueAction(t: Thread, now: Date): DueAction {
-  if (t.status === "cerrado" || t.status === "en_conversacion") return null;
-  const lastOut = [...t.messages].reverse().find((m) => m.dir === "out");
-  if (!lastOut) return null;
-  const age = daysBetween(lastOut.at, now);
-  if (t.status === "esperando" && t.reminders === 0 && age >= REMINDER_AFTER_DAYS) return "recordatorio";
-  if (t.status === "recordatorio_enviado" && age >= CLOSE_AFTER_REMINDER_DAYS) return "cerrar_sin_respuesta";
+  if (t.status === "cerrado" || t.status === "pendiente_fundador") return null;
+  const last = t.messages[t.messages.length - 1];
+  if (!last || last.dir !== "out") return null;
+  const age = daysSince(last.at, now);
+  if (t.status === "recordatorio_enviado") return age >= CLOSE_AFTER_REMINDER_DAYS ? "cerrar_sin_respuesta" : null;
+  if (age >= REMINDER_AFTER_DAYS) return t.reminders === 0 ? "proponer_recordatorio" : "cerrar_sin_respuesta";
   return null;
 }
 
-/** En conversación y sin respuesta suya a nuestro último mensaje en 21 días: también se recuerda o cierra. */
-export function staleConversation(t: Thread, now: Date): boolean {
-  if (t.status !== "en_conversacion") return false;
-  const last = t.messages[t.messages.length - 1];
-  return !!last && last.dir === "out" && daysBetween(last.at, now) >= 21;
+/** Qué pasa con el hilo según lo que hizo el fundador con la tarea. */
+export function applyTaskOutcome(t: Thread, taskStatus: string | null, now: Date): "enviado" | "descartado" | null {
+  if (t.status !== "pendiente_fundador" || !t.proposal) return null;
+  if (taskStatus === "done") {
+    const p = t.proposal;
+    t.messages.push({ dir: "out", at: now.toISOString(), subject: p.subject, text: p.text, messageId: null });
+    if (p.to) t.to = p.to;
+    if (p.kind === "recordatorio") {
+      t.reminders++;
+      t.status = "recordatorio_enviado";
+    } else t.status = "en_conversacion";
+    t.proposal = null;
+    return "enviado";
+  }
+  if (taskStatus === "cancelled" || taskStatus === null) {
+    t.status = "cerrado";
+    t.outcome = t.proposal.kind === "recordatorio" ? "sin_respuesta" : "el fundador decidió no seguir";
+    t.proposal = null;
+    return "descartado";
+  }
+  return null;
 }
 
 export const followupSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["situation", "what_they_want", "good_for_them", "good_for_us", "decision", "reasons", "offer", "reply_subject", "reply", "lesson"],
+  required: ["what_they_said", "situation", "what_they_want", "good_for_them", "good_for_us", "cost", "decision", "reasons", "offer", "reply_subject", "reply", "lesson"],
   properties: {
-    situation: { type: "string", enum: ["interesado", "pide_dinero", "pide_afiliacion", "pregunta", "rechazo", "publicado", "respuesta_automatica", "otro"] },
+    what_they_said: { type: "string" },
+    situation: { type: "string", enum: ["interesado", "pide_dinero", "pide_afiliacion", "pregunta", "rechazo", "publicado", "respuesta_automatica", "sin_respuesta", "otro"] },
     what_they_want: { type: "string" },
     good_for_them: { type: "string" },
     good_for_us: { type: "string" },
-    decision: { type: "string", enum: ["responder", "esperar", "cerrar", "avisar_fundador"] },
+    cost: { type: "string" },
+    decision: { type: "string", enum: ["responder", "esperar", "cerrar"] },
     reasons: { type: "array", items: { type: "string" }, maxItems: 4 },
     offer: { type: "string", enum: Object.keys(OFFERS) },
     reply_subject: { type: "string" },
@@ -112,11 +144,13 @@ export const followupSchema = {
 } as const;
 
 export interface FollowupDecision {
+  what_they_said: string;
   situation: string;
   what_they_want: string;
   good_for_them: string;
   good_for_us: string;
-  decision: "responder" | "esperar" | "cerrar" | "avisar_fundador";
+  cost: string;
+  decision: "responder" | "esperar" | "cerrar";
   reasons: string[];
   offer: Offer;
   reply_subject: string;
@@ -124,18 +158,24 @@ export interface FollowupDecision {
   lesson: string;
 }
 
-export const FOLLOWUP_SYSTEM = `Eres el socio escéptico del fundador de miwebdeboda.com y llevas las conversaciones con webs a las que hemos escrito para que nos mencionen. El fundador no quiere intervenir: decides tú, con criterio, y respondes en su nombre (firma «Diego»).
+export const FOLLOWUP_SYSTEM = `Eres el socio escéptico del fundador de miwebdeboda.com y llevas el seguimiento de las webs a las que hemos escrito para que nos mencionen. Tú no envías nada: analizas, razonas y propones una respuesta. El fundador la revisa y la envía él.
 
-Ante cada situación piensa, en este orden:
-1. Qué nos están diciendo de verdad y qué quieren (léelo literalmente, no lo que nos gustaría).
-2. Qué propuesta tiene sentido PARA ELLOS (qué ganan sus lectores o su web) y PARA NOSOTROS (visitas de parejas en España, una mención editorial, aprender algo). Si no tiene sentido para los dos, no se propone.
-3. Qué cuesta. Nunca pagamos dinero, no hay comisiones ni afiliación y nunca se da nada a cambio de un enlace: Google lo trata como enlace comprado. Si piden dinero o afiliación, se agradece con amabilidad, se dice con claridad que no hacemos contenido pagado y se cierra (decision «responder» con esa respuesta). Lo que sí se puede ofrecer, solo si encaja: ${Object.entries(OFFERS).filter(([k]) => k !== "ninguna").map(([k, v]) => `${k} = ${v}`).join("; ")}. Si eliges una oferta, el código se crea y se añade solo debajo de tu respuesta: no lo inventes ni lo escribas tú.
-4. Qué decisión: «responder» (con borrador), «esperar» (no hace falta contestar todavía), «cerrar» (no tiene sentido seguir; si es por educación, contesta igual con «responder» y después se cierra) o «avisar_fundador» (solo si hay algo legal, un contrato, una queja seria o algo que no puedes decidir con los hechos que tienes).
-5. Qué aprendemos: una lección concreta y reutilizable para las próximas revisiones (por ejemplo, «los medios de Webedia derivan todo a publicidad: no merece la pena escribir a la redacción»). Si no aprendes nada nuevo, déjalo vacío.
+Piensa en este orden y explícalo:
+1. Qué han dicho de verdad. Resúmelo sin interpretar de más y lee entre líneas solo lo que el texto permita.
+2. Qué quieren.
+3. Qué propuesta tiene sentido PARA ELLOS (qué ganan sus lectores o su web) y PARA NOSOTROS (visitas de parejas en España, una mención editorial, aprender algo). Si no tiene sentido para los dos, no se propone.
+4. Qué cuesta. Nunca pagamos dinero, no hay comisiones ni afiliación y nunca se da nada a cambio de un enlace: Google lo trata como enlace comprado. Si piden dinero o afiliación, la respuesta agradece con amabilidad, dice con claridad que no hacemos contenido pagado y cierra la conversación.
+5. Qué decisión: «responder» (con borrador), «esperar» (no hace falta contestar todavía) o «cerrar» (no tiene sentido seguir; si hace falta contestar por educación, usa «responder»).
+6. Qué aprendemos: una lección concreta y reutilizable para las próximas revisiones. Si no hay nada nuevo, déjalo vacío.
 
-Si es un recordatorio porque no contestan: un solo mensaje, muy corto (2-3 frases), sin presionar, que aporte algo nuevo o facilite la respuesta. Si toca cerrar por falta de respuesta, decision «cerrar» y reply vacío.
+Ofertas: si encaja, puedes proponer una de estas: ${Object.entries(OFFERS)
+  .filter(([k]) => k !== "ninguna")
+  .map(([k, v]) => `${k} = ${v}`)
+  .join("; ")}. No escribas ningún código, porcentaje ni condición: pon en la respuesta «[CÓDIGO]» donde deba ir, y el fundador lo creará si está de acuerdo.
 
-Normas de la respuesta: en el idioma de la conversación; en español, español de España natural, como lo escribiría una persona; sin fórmulas de IA ni guiones largos; como mucho 150 palabras; la marca siempre «miwebdeboda.com»; sobre el producto SOLO los hechos de la lista; nada de prometer funciones, fechas o cifras que no estén ahí. Si decision no es «responder», reply y reply_subject vacíos.
+Si te piden un recordatorio porque no contestan: un solo mensaje muy corto (2-3 frases), sin presionar, que aporte algo nuevo o facilite responder. Si ya no tiene sentido, decision «cerrar».
+
+Normas de la respuesta: en el idioma de la conversación; en español, español de España natural, como lo escribiría una persona; sin fórmulas de IA ni guiones largos; como mucho 150 palabras; firma «Diego»; la marca siempre «miwebdeboda.com»; sobre el producto SOLO los hechos de la lista; nada de prometer funciones, fechas o cifras que no estén ahí. Si decision no es «responder», reply y reply_subject vacíos.
 Responde solo con el JSON pedido.`;
 
 export function buildFollowupPrompt(a: { thread: Thread; event: string; lessons: string[]; pageText?: string | null }): string {
@@ -145,7 +185,6 @@ export function buildFollowupPrompt(a: { thread: Thread; event: string; lessons:
     `Hechos del producto (lo único que se puede afirmar):\n${PRODUCT_FACTS.map((f) => `- ${f}`).join("\n")}`,
     `Lecciones aprendidas en conversaciones anteriores (tenlas en cuenta):\n${a.lessons.length ? a.lessons.slice(-MAX_LESSONS_IN_PROMPT).map((l) => `- ${l}`).join("\n") : "- todavía ninguna"}`,
     `Socio: ${t.domain} · ${t.person} · página ${t.url} · canal ${t.channel} · estado ${t.status} · recordatorios ${t.reminders}`,
-    t.codes.length ? `Códigos ya dados: ${t.codes.join(", ")}` : "",
     t.notes ? `Notas de la primera revisión: ${t.notes}` : "",
     `QUÉ HA PASADO: ${a.event}`,
     `CONVERSACIÓN:\n<<<\n${history}\n>>>`,
@@ -158,7 +197,7 @@ export function buildFollowupPrompt(a: { thread: Thread; event: string; lessons:
 const BANNED = [/espero que (estés|estéis|esté) bien/i, /me pongo en contacto/i, /sinergia/i, /win-?win/i, /—/, /hace (un par de |unos |varios )?años/i];
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
 
-/** Guardas de la respuesta antes de enviarla. Con avisos no se envía: se avisa por Telegram. */
+/** Avisos sobre la respuesta propuesta. No la frenan: se muestran en la tarea para que el fundador los mire. */
 export function checkFollowup(d: FollowupDecision, t: Thread): string[] {
   const w: string[] = [];
   if (d.decision !== "responder") return w;
@@ -168,36 +207,65 @@ export function checkFollowup(d: FollowupDecision, t: Thread): string[] {
   if (words > 170) w.push(`respuesta larga (${words} palabras)`);
   if (/miwebdeboda(?!\.com)/i.test(text)) w.push("pone «miwebdeboda» sin «.com»");
   for (const re of BANNED) if (re.test(text)) w.push(`frase a evitar: ${re.source}`);
-  const history = t.messages.map((m) => m.text).join("\n");
-  const allowed = new Set([...PRODUCT_FACTS.flatMap((f) => figures(f)), ...Object.values(OFFERS).flatMap((o) => figures(o))].map(norm));
-  const invented = figures(d.reply).filter((f) => !allowed.has(norm(f)) && !norm(history).includes(norm(f)));
+  const history = norm(t.messages.map((m) => m.text).join("\n"));
+  const allowed = new Set(PRODUCT_FACTS.flatMap((f) => figures(f)).map(norm));
+  const invented = figures(d.reply).filter((f) => !allowed.has(norm(f)) && !history.includes(norm(f)));
   if (invented.length) w.push(`cifras que no están en los hechos: ${invented.join(", ")}`);
-  if (/\b[A-Z0-9]{6,}-?[A-Z0-9]*\b/.test(d.reply) && /c[oó]digo/i.test(d.reply) && d.offer === "ninguna") w.push("escribe un código sin haber elegido oferta");
-  if (/\b(transferencia|factura|tarifa de \d|pagamos|os pagamos|te pago)\b/i.test(d.reply)) w.push("parece comprometer un pago");
+  if (/\b(transferencia|factura|pagamos|os pagamos|te pago)\b/i.test(d.reply)) w.push("parece comprometer un pago");
+  if (d.offer !== "ninguna" && !d.reply.includes("[CÓDIGO]")) w.push("propone una oferta pero no marca dónde va el código");
   return w;
 }
 
-/** Código legible y único para el socio: GENBETA-PRUEBA-7K2. */
-export function promoCodeFor(domain: string, offer: Exclude<Offer, "ninguna">, rand: () => number = Math.random): string {
-  const base = domain.split(".")[0].replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 12);
-  const kind = { premium_prueba: "PRUEBA", codigo_lectores: "LECTORES", sorteo: "SORTEO" }[offer];
-  const suffix = Array.from({ length: 3 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(rand() * 31)]).join("");
-  return `${base}-${kind}-${suffix}`;
-}
+const quoteBlock = (s: string) => s.trim().split("\n").map((l) => `> ${l}`).join("\n");
 
-export const OFFER_TERMS: Record<Exclude<Offer, "ninguna">, { percentOff: number; maxRedemptions: number | null; days: number }> = {
-  premium_prueba: { percentOff: 100, maxRedemptions: 2, days: 60 },
-  codigo_lectores: { percentOff: 20, maxRedemptions: null, days: 182 },
-  sorteo: { percentOff: 100, maxRedemptions: 3, days: 60 },
-};
-
-/** Línea que se añade debajo de la respuesta con el código ya creado. */
-export function offerLine(offer: Exclude<Offer, "ninguna">, code: string): string {
-  const t = OFFER_TERMS[offer];
-  const until = `válido ${t.days >= 180 ? "durante 6 meses" : `${t.days} días`}`;
-  if (offer === "premium_prueba") return `Vuestro código para Premium gratis: ${code} (se pone al pagar el Premium; ${until}).`;
-  if (offer === "codigo_lectores") return `Código para vuestros lectores, 20 % de descuento en Premium: ${code} (${until}).`;
-  return `Códigos para el sorteo, 3 Premium gratis: ${code} (sirve para 3 parejas; ${until}).`;
+/** Descripción de la tarea para el fundador (secciones de las tareas claras de Órbita). */
+export function renderTaskDescription(a: { thread: Thread; decision: FollowupDecision; event: string; incoming: ThreadMessage | null; warnings: string[]; to: string | null }): string {
+  const { thread: t, decision: d } = a;
+  const offer = d.offer !== "ninguna" ? OFFERS[d.offer] : null;
+  const steps = [
+    "1. Lee el análisis y la respuesta propuesta. Cámbiala si quieres.",
+    a.to
+      ? `2. En el correo de hola@miwebdeboda.com, abre su mensaje${a.incoming ? ` («${a.incoming.subject}»)` : ""} y pulsa **Responder** para que vaya en la misma conversación (a ${a.to}).`
+      : `2. No tenemos su correo: escribe por su formulario de contacto (${t.contactUrl ?? t.url}).`,
+    "3. Pega la respuesta y envíala.",
+    ...(offer ? [`4. Si te parece bien la oferta (${offer}), crea el código en Stripe y ponlo donde dice [CÓDIGO]. Si no, borra esa frase.`] : []),
+    `${offer ? 5 : 4}. Marca esta tarea como **hecha**. Si decides no enviarla, **cancélala** y daré la conversación por cerrada.`,
+  ];
+  return [
+    "### Quién",
+    `Tú (fundador). El análisis y la respuesta los ha preparado la IA; no se ha enviado nada.`,
+    "",
+    "### Qué pasa",
+    `${a.event} · **${t.domain}** (${t.person}).`,
+    ...(a.incoming ? ["", `**Lo que dicen** (${a.incoming.from ?? ""}, ${a.incoming.at.slice(0, 10)}):`, "", quoteBlock(a.incoming.text.slice(0, 1500))] : []),
+    "",
+    `**En resumen:** ${d.what_they_said}`,
+    "",
+    "### Para qué",
+    `- **Qué quieren:** ${d.what_they_want}`,
+    `- **Para ellos:** ${d.good_for_them}`,
+    `- **Para nosotros:** ${d.good_for_us}`,
+    `- **Coste:** ${d.cost}`,
+    `- **Propuesta:** ${d.decision}${offer ? `, ofreciendo ${offer}` : ""}. ${d.reasons.join("; ")}`,
+    ...(d.lesson ? [`- **Lo que aprendemos:** ${d.lesson}`] : []),
+    "",
+    "### Qué hacer",
+    ...steps,
+    "",
+    "**Respuesta propuesta:**",
+    "",
+    "```",
+    ...(d.reply_subject ? [`Asunto: ${d.reply_subject}`, ""] : []),
+    d.reply.trim(),
+    "```",
+    ...(a.warnings.length ? ["", `⚠️ Revisa antes de enviar: ${a.warnings.join(" · ")}`] : []),
+    "",
+    "### Cómo saber",
+    "Cuando marques la tarea como hecha, el seguimiento la da por enviada y espera su respuesta. Si no contestan en 14 días, te propondrá un recordatorio.",
+    "",
+    "### Detalle técnico",
+    `Hilo en ~/.socios/hilos.json; historial en seo-agent/docs/growth/socios-seguimiento.md; lecciones en docs/growth/socios-lecciones.md. Página: ${t.url}`,
+  ].join("\n");
 }
 
 export function appendLesson(lessons: string[], lesson: string, domain: string, date: string): string[] {

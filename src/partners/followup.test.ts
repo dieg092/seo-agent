@@ -1,7 +1,7 @@
 // src/partners/followup.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alreadyHas, appendLesson, checkFollowup, dueAction, matchThread, offerLine, parseLessons, promoCodeFor, renderLessons, staleConversation, type FollowupDecision, type Thread } from "./followup";
+import { alreadyHas, appendLesson, applyTaskOutcome, checkFollowup, dueAction, matchThread, parseLessons, renderLessons, renderTaskDescription, type FollowupDecision, type Thread } from "./followup";
 import { stripQuoted } from "./mailbox";
 
 const thread = (over: Partial<Thread> = {}): Thread => ({
@@ -15,21 +15,23 @@ const thread = (over: Partial<Thread> = {}): Thread => ({
   outcome: null,
   reminders: 0,
   messages: [{ dir: "out", at: "2026-12-30T16:00:00Z", subject: "Vuestro artículo", text: "Hola", messageId: "<a@x>" }],
-  codes: [],
+  proposal: null,
   notes: "",
   ...over,
 });
 
 const decision = (over: Partial<FollowupDecision> = {}): FollowupDecision => ({
+  what_they_said: "Les interesa probarla",
   situation: "interesado",
   what_they_want: "probarla",
-  good_for_them: "",
-  good_for_us: "",
+  good_for_them: "un listado al día",
+  good_for_us: "una mención",
+  cost: "nada",
   decision: "responder",
-  reasons: [],
+  reasons: ["encaja"],
   offer: "premium_prueba",
   reply_subject: "",
-  reply: "¡Gracias! Os dejo el acceso para que la probéis con calma.\n\nDiego\nmiwebdeboda.com",
+  reply: "¡Gracias! Con este código tenéis Premium: [CÓDIGO]\n\nDiego\nmiwebdeboda.com",
   lesson: "",
   ...over,
 });
@@ -50,29 +52,51 @@ test("alreadyHas evita procesar dos veces el mismo correo", () => {
   assert.ok(alreadyHas(t, mail("pepe@genbeta.com")));
 });
 
-test("dueAction: recordatorio a los 14 días, cerrar 14 días después, nada en conversación", () => {
+test("dueAction: propone recordatorio a los 14 días, cierra 14 días después y espera si hay tarea abierta", () => {
   assert.equal(dueAction(thread(), new Date("2027-01-10T00:00:00Z")), null);
-  assert.equal(dueAction(thread(), new Date("2027-01-14T17:00:00Z")), "recordatorio");
+  assert.equal(dueAction(thread(), new Date("2027-01-14T17:00:00Z")), "proponer_recordatorio");
   const r = thread({ status: "recordatorio_enviado", reminders: 1, messages: [{ dir: "out", at: "2027-01-14T00:00:00Z", subject: "", text: "" }] });
   assert.equal(dueAction(r, new Date("2027-01-29T00:00:00Z")), "cerrar_sin_respuesta");
-  assert.equal(dueAction(thread({ status: "en_conversacion" }), new Date("2027-03-01")), null);
-  assert.ok(staleConversation(thread({ status: "en_conversacion" }), new Date("2027-01-25")));
+  assert.equal(dueAction(thread({ status: "pendiente_fundador" }), new Date("2027-03-01")), null);
+  const replied = thread({ status: "en_conversacion" });
+  replied.messages.push({ dir: "in", at: "2027-01-02T00:00:00Z", subject: "", text: "" });
+  assert.equal(dueAction(replied, new Date("2027-03-01")), null);
 });
 
-test("checkFollowup frena pagos, cifras inventadas y marca sin .com", () => {
+test("applyTaskOutcome: hecha = enviada por el fundador; cancelada = cerrar", () => {
+  const p = { kind: "respuesta" as const, taskId: "t1", subject: "Re: x", text: "Hola", to: "pepe@genbeta.com", at: "2027-01-02T00:00:00Z" };
+  const done = thread({ status: "pendiente_fundador", proposal: p });
+  assert.equal(applyTaskOutcome(done, "done", new Date("2027-01-03")), "enviado");
+  assert.equal(done.status, "en_conversacion");
+  assert.equal(done.messages.at(-1)?.dir, "out");
+  const rem = thread({ status: "pendiente_fundador", proposal: { ...p, kind: "recordatorio" } });
+  applyTaskOutcome(rem, "done", new Date("2027-01-15"));
+  assert.equal(rem.status, "recordatorio_enviado");
+  assert.equal(rem.reminders, 1);
+  const no = thread({ status: "pendiente_fundador", proposal: p });
+  assert.equal(applyTaskOutcome(no, "cancelled", new Date()), "descartado");
+  assert.equal(no.status, "cerrado");
+  assert.equal(applyTaskOutcome(thread({ status: "pendiente_fundador", proposal: p }), "todo", new Date()), null);
+});
+
+test("checkFollowup avisa de pagos, cifras inventadas y marca sin .com", () => {
   assert.deepEqual(checkFollowup(decision(), thread()), []);
-  const w = checkFollowup(decision({ reply: "Os pagamos 300 € por el artículo en miwebdeboda" }), thread()).join(" | ");
+  const w = checkFollowup(decision({ offer: "ninguna", reply: "Os pagamos 300 € por el artículo en miwebdeboda" }), thread()).join(" | ");
   assert.match(w, /pago/);
   assert.match(w, /300/);
   assert.match(w, /sin «\.com»/);
+  assert.match(checkFollowup(decision({ reply: "Os doy Premium gratis" }), thread()).join(), /código/);
   assert.deepEqual(checkFollowup(decision({ decision: "cerrar", reply: "" }), thread()), []);
 });
 
-test("promoCodeFor y offerLine", () => {
-  const code = promoCodeFor("genbeta.com", "premium_prueba", () => 0);
-  assert.equal(code, "GENBETA-PRUEBA-AAA");
-  assert.match(offerLine("premium_prueba", code), /GENBETA-PRUEBA-AAA/);
-  assert.match(offerLine("codigo_lectores", "X"), /20 %/);
+test("la tarea explica qué dicen, el razonamiento y deja la respuesta copiable sin enviar nada", () => {
+  const incoming = { dir: "in" as const, at: "2027-01-02T09:00:00Z", subject: "Re: Vuestro artículo", text: "Nos interesa, ¿cómo la probamos?", from: "pepe@genbeta.com" };
+  const md = renderTaskDescription({ thread: thread(), decision: decision({ reply_subject: "Re: Vuestro artículo" }), event: "Han respondido", incoming, warnings: [], to: "pepe@genbeta.com" });
+  for (const h of ["### Quién", "### Qué pasa", "### Para qué", "### Qué hacer", "### Cómo saber", "### Detalle técnico"]) assert.ok(md.includes(h), h);
+  assert.match(md, /> Nos interesa/);
+  assert.match(md, /no se ha enviado nada/);
+  assert.match(md, /```\nAsunto: Re: Vuestro artículo\n\n¡Gracias!/);
+  assert.match(md, /crea el código en Stripe/);
 });
 
 test("lecciones: sin duplicados y se leen de vuelta", () => {
