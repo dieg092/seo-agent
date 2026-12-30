@@ -269,6 +269,52 @@ export function parseClarity(body: unknown): ClarityPageFriction[] {
   return [...byUrl.values()];
 }
 
+// ---------------------------------------------------------------- PostHog
+
+/**
+ * Fricción por ruta en PostHog (ya instalado en la web, con consentimiento y en la UE):
+ * sesiones con $pageview, con $rageclick y con $dead_click en 7 días, solo en miwebdeboda.com.
+ * Clave personal con solo «query:read».
+ */
+export const POSTHOG_FRICTION_HOGQL = `
+select properties.$pathname as path,
+  count(distinct if(event = '$pageview', $session_id, null)) as sessions,
+  count(distinct if(event = '$rageclick', $session_id, null)) as rage,
+  count(distinct if(event = '$dead_click', $session_id, null)) as dead
+from events
+where timestamp > now() - interval 7 day
+  and properties.$host in ('miwebdeboda.com', 'www.miwebdeboda.com')
+  and event in ('$pageview', '$rageclick', '$dead_click')
+group by path
+having sessions >= 10
+order by sessions desc
+limit 200`;
+
+export async function fetchPosthogFriction(opts: { key: string; projectId: string; host?: string }, http: HttpFetch = defaultHttpFetch): Promise<ClarityPageFriction[]> {
+  const host = (opts.host ?? "https://eu.posthog.com").replace(/\/+$/, "");
+  const res = await http(`${host}/api/projects/${encodeURIComponent(opts.projectId)}/query/`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${opts.key}`, "content-type": "application/json" },
+    body: JSON.stringify({ query: { kind: "HogQLQuery", query: POSTHOG_FRICTION_HOGQL } }),
+  });
+  return parsePosthogFriction(json(res, "PostHog"));
+}
+
+export function parsePosthogFriction(body: unknown): ClarityPageFriction[] {
+  const b = body as { columns?: unknown[]; results?: unknown[][] };
+  if (!Array.isArray(b?.results) || !Array.isArray(b.columns)) throw new Error("PostHog: respuesta sin columns/results");
+  const col = (name: string) => b.columns!.indexOf(name);
+  const [iPath, iSessions, iRage, iDead] = ["path", "sessions", "rage", "dead"].map(col);
+  if ([iPath, iSessions, iRage, iDead].some((i) => i < 0)) throw new Error("PostHog: faltan columnas");
+  return b.results
+    .filter((r) => typeof r[iPath] === "string")
+    .map((r) => {
+      const sessions = num(r[iSessions]) ?? 0;
+      const pct = (v: unknown) => (sessions > 0 ? ((num(v) ?? 0) / sessions) * 100 : null);
+      return { url: `https://miwebdeboda.com${r[iPath] as string}`, sessions, rageClickPct: pct(r[iRage]), deadClickPct: pct(r[iDead]), quickBackPct: null };
+    });
+}
+
 // ---------------------------------------------------------------- SerpAPI
 
 /** Búsquedas que quedan este mes. La consulta de la cuenta no gasta búsquedas. */

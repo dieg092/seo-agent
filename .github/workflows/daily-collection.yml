@@ -39,6 +39,8 @@ jobs:
       AHREFS_API_KEY: ${{ secrets.AHREFS_API_KEY }}
       OPEN_PAGERANK_KEY: ${{ secrets.OPEN_PAGERANK_KEY }}
       CLARITY_API_TOKEN: ${{ secrets.CLARITY_API_TOKEN }}
+      POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+      POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
       SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
       GOOGLE_ALERTS_FEEDS: ${{ vars.GOOGLE_ALERTS_FEEDS }}
     steps:
@@ -92,7 +94,7 @@ jobs:
       - id: collect-stripe-ledger
         run: pnpm collect:stripe-ledger
         continue-on-error: true
-      # Diario (Clarity, Google Alerts), lunes (CrUX, Observatory, scorecard) y día 1 (autoridad, Tranco, RDAP, SerpAPI).
+      # Diario (PostHog, Clarity, Google Alerts), lunes (CrUX, Observatory, scorecard) y día 1 (autoridad, Tranco, RDAP, SerpAPI).
       - id: collect-metrics
         run: pnpm collect:metrics
         continue-on-error: true

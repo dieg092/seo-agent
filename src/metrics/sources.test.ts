@@ -12,6 +12,7 @@ import {
   parseCruxRecord,
   parseObservatory,
   parseOpenPageRank,
+  parsePosthogFriction,
   parseRdapCreated,
   parseSerp,
   parseTranco,
@@ -97,4 +98,10 @@ test("parseAlertsFeed saca la URL real de los enlaces de Google y descarta los d
     <entry><link href="https://www.google.com/url?url=https://blog.es/bodas-2027"/></entry>
     <entry><link href="https://otra.es/post"/></entry></feed>`;
   assert.deepEqual(parseAlertsFeed(xml), ["https://blog.es/bodas-2027", "https://otra.es/post"]);
+});
+
+test("parsePosthogFriction pasa a porcentaje de sesiones por ruta", () => {
+  const rows = parsePosthogFriction({ columns: ["path", "sessions", "rage", "dead"], results: [["/precios", 40, 3, 8], [null, 10, 1, 1]] });
+  assert.deepEqual(rows, [{ url: "https://miwebdeboda.com/precios", sessions: 40, rageClickPct: 7.5, deadClickPct: 20, quickBackPct: null }]);
+  assert.throws(() => parsePosthogFriction({ columns: ["path"], results: [] }));
 });

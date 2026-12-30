@@ -62,10 +62,10 @@ test("mentionFindings: menciones sin enlace de los últimos 90 días", () => {
 
 test("frictionFindings: umbrales de sesiones, clics de rabia y clics muertos", () => {
   const f = frictionFindings([
-    snap("clarity.friction", "https://miwebdeboda.com/precios", 40, { detail: { rageClickPct: 6, deadClickPct: 1 } }),
-    snap("clarity.friction", "https://miwebdeboda.com/", 10, { detail: { rageClickPct: 50 } }),
-    snap("clarity.friction", "https://miwebdeboda.com/blog", 100, { detail: { rageClickPct: 1, deadClickPct: 16 } }),
-    snap("clarity.friction", "https://miwebdeboda.com/ok", 100, { detail: { rageClickPct: 1, deadClickPct: 3 } }),
+    snap("ux.friction", "https://miwebdeboda.com/precios", 40, { detail: { rageClickPct: 6, deadClickPct: 1 } }),
+    snap("ux.friction", "https://miwebdeboda.com/", 10, { detail: { rageClickPct: 50 } }),
+    snap("ux.friction", "https://miwebdeboda.com/blog", 100, { detail: { rageClickPct: 1, deadClickPct: 16 } }),
+    snap("ux.friction", "https://miwebdeboda.com/ok", 100, { detail: { rageClickPct: 1, deadClickPct: 3 } }),
   ]);
   assert.deepEqual(f.map((x) => (x.detail as { url: string }).url).sort(), ["https://miwebdeboda.com/blog", "https://miwebdeboda.com/precios"]);
 });

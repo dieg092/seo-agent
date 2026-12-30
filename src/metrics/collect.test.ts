@@ -55,8 +55,8 @@ test("collectMetrics: sin clave se salta, guarda las cifras y no guarda URLs aje
     assert.deepEqual(
       rows.map((r) => [r.metric, r.subject, r.value, r.text]),
       [
-        ["clarity.friction", "https://miwebdeboda.com/precios", 30, null],
         ["observatory.score", "miwebdeboda.com", 80, "B+"],
+        ["ux.friction", "https://miwebdeboda.com/precios", 30, null],
       ],
     );
   } finally {
