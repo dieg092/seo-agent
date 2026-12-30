@@ -100,6 +100,21 @@ export const orbitaCli: OrbitaClient = {
   },
 };
 
+/** Tarea suelta (sin contrato SEO) para el vigilante de entregas; con prompt es de IA y entra aprobada si hay cupo. */
+export async function addPlainTask(input: { title: string; description: string; priority: string; labels: string[]; aiPrompt?: string }): Promise<void> {
+  const r = await run([
+    "add", "--actividad", ORBITA_ACTIVITY, "--titulo", input.title, "--descripcion", input.description,
+    "--prioridad", input.priority, "--labels", input.labels.join(","), "--json",
+    ...(input.aiPrompt ? ["--ia", "--prompt", input.aiPrompt, "--aprobada"] : []),
+  ]);
+  if (r.code !== 0) throw new Error(`orbita add: ${(r.stderr || r.stdout).slice(0, 300)}`);
+}
+
+export async function markTaskDone(id: string): Promise<void> {
+  const r = await run(["update", id, "--estado", "done"]);
+  if (r.code !== 0) throw new Error(`orbita update ${id}: ${(r.stderr || r.stdout).slice(0, 300)}`);
+}
+
 /** Tareas abiertas (todo, en curso o bloqueadas) de la actividad, para el estado del proyecto del panel. */
 export async function listOpenTasks(): Promise<import("../projectStatus/buildSnapshot").ListedTask[]> {
   const r = await run(["list", "--actividad", ORBITA_ACTIVITY, "--json"]);
