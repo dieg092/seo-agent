@@ -179,9 +179,14 @@ test("la descripción dice qué pasa, qué hacer, quién y cómo comprobarlo", a
     evidence: { description: "No hay ficha de empresa.", recommendation: "1. Crea la ficha en business.google.com.", verify: "Sale en Maps.", severity: "High", effort: "Low", surface: "Off-Site Accounts" },
   } as unknown as import("./contract").SeoTaskContract;
   const d = renderDescription(base);
-  for (const s of ["**Te toca a ti.**", "fuera de la web", "**Qué pasa:** No hay ficha", "**Qué hay que hacer:** 1. Crea", "**Cómo comprobar que está bien:** Sale en Maps", "https://miwebdeboda.com/"]) assert.ok(d.includes(s), s);
+  for (const s of ["### Quién\n**Te toca a ti.**", "fuera de la web", "### Qué pasa\nNo hay ficha", "### Qué hay que hacer\n1. Crea", "### Cómo sabes que ya está\nSale en Maps", "https://miwebdeboda.com/"]) assert.ok(d.includes(s), s);
   const ai = renderDescription({ ...base, operation: "investigation", evidence: { description: "LCP de 3,4 s" } });
-  assert.ok(ai.startsWith("**Lo investiga la IA**"));
+  assert.ok(ai.startsWith("### Quién\n**Lo investiga la IA**"));
+  // con explicación llana y pasos, se usan esos y lo técnico va al final
+  const plain = renderDescription({ ...base, evidence: { ...(base.evidence as object), plain: "Google no sabe que existís.", steps: ["Entra en business.google.com", "Pulsa «Añadir empresa»"] } });
+  assert.ok(plain.includes("### Qué pasa\nGoogle no sabe que existís.\n"));
+  assert.ok(plain.includes("1. Entra en business.google.com\n2. Pulsa «Añadir empresa»"));
+  assert.ok(plain.indexOf("Lo que vio la auditoría: No hay ficha") > plain.indexOf("### Detalle técnico"));
 });
 
 test("toda tarea dice quién la hace, qué pasa, el objetivo y qué hay que hacer, en cualquier operación", async () => {
@@ -196,7 +201,7 @@ test("toda tarea dice quién la hace, qué pasa, el objetivo y qué hay que hace
       notBefore: null, expiresAt: "2027-01-29T00:00:00Z", evidence: {},
     } as unknown as import("./contract").SeoTaskContract;
     const d = renderDescription(c);
-    assert.match(d, /^\*\*(Te toca a ti|Lo hace la IA|Lo investiga la IA)/, op);
-    for (const h of ["**Qué pasa:**", "**Objetivo:**", "**Qué hay que hacer:**", "Hecho cuando:"]) assert.ok(d.includes(h), `${op}: ${h}`);
+    assert.match(d, /^### Quién\n\*\*(Te toca a ti|Lo hace la IA|Lo investiga la IA)/, op);
+    for (const h of ["### Qué pasa\n", "### Para qué sirve\n", "### Qué hay que hacer\n", "### Detalle técnico\n", "Hecho cuando:"]) assert.ok(d.includes(h), `${op}: ${h}`);
   }
 });

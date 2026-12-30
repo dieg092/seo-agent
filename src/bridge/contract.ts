@@ -321,11 +321,12 @@ export function renderPrompt(c: SeoTaskContract): string {
 }
 
 /** Campos legibles del hallazgo (auditorías claude-seo y GEO, y los que traigan description/recommendation). */
-function findingText(evidence: unknown): { what?: string; todo?: string; verify?: string; severity?: string; effort?: string; surface?: string } {
+function findingText(evidence: unknown): { what?: string; plain?: string; steps?: string[]; todo?: string; verify?: string; severity?: string; effort?: string; surface?: string } {
   if (!evidence || typeof evidence !== "object") return {};
   const e = evidence as Record<string, unknown>;
   const str = (k: string) => (typeof e[k] === "string" && (e[k] as string).trim() ? (e[k] as string).trim().slice(0, 1500) : undefined);
-  return { what: str("description"), todo: str("recommendation"), verify: str("verify"), severity: str("severity"), effort: str("effort"), surface: str("surface") };
+  const steps = Array.isArray(e.steps) ? e.steps.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 500)).slice(0, 12) : undefined;
+  return { what: str("description"), plain: str("plain"), steps: steps?.length ? steps : undefined, todo: str("recommendation"), verify: str("verify"), severity: str("severity"), effort: str("effort"), surface: str("surface") };
 }
 
 /**
@@ -354,8 +355,8 @@ export const OPERATION_TEXT: Readonly<Record<string, { goal: string; todo: strin
 const SURFACE: Record<string, string> = { "Off-Site Accounts": "fuera de la web (perfiles y cuentas externas)", "Hosting/DNS": "en el hosting o el DNS", "Codebase/CMS": "en el código de la web" };
 
 /**
- * Descripción de la tarea (manual o de IA): lo primero, qué pasa, qué hay que hacer y quién; después los datos técnicos.
- * Una tarea que solo cuenta el problema no sirve: el fundador tiene que saber qué hacer sin abrir el informe.
+ * Descripción de la tarea por secciones («### …», Órbita las pinta como bloques): quién la hace, qué pasa en palabras
+ * llanas, para qué sirve, los pasos y cómo saber que ya está; lo técnico, al final y plegado.
  */
 export function renderDescription(c: SeoTaskContract): string {
   const f = findingText(c.evidence);
@@ -366,19 +367,30 @@ export function renderDescription(c: SeoTaskContract): string {
       ? "**Lo hace la IA** y abre un PR. Tú no tienes que hacer nada (si la tarea lleva «propuesta», apruébala)."
       : "**Lo investiga la IA** y deja en un comentario la causa y el cambio que propone. Tú no tienes que hacer nada (si lleva «propuesta», apruébala).";
   const op = OPERATION_TEXT[c.operation] ?? OPERATION_TEXT[manual ? "manual" : "investigation"]!;
+  const steps = f.steps ? f.steps.map((x, i) => `${i + 1}. ${x}`).join("\n") : manual && f.todo ? f.todo : !manual ? op.todo : (f.todo ?? op.todo);
+  const tech = [
+    f.plain && f.what ? `Lo que vio la auditoría: ${f.what}` : null,
+    f.steps && f.todo ? `Recomendación original: ${f.todo}` : null,
+    c.urls.length ? `Dónde: ${c.urls.slice(0, 5).join(", ")}` : null,
+    f.severity || f.effort ? `Gravedad: ${f.severity ?? "—"} · Esfuerzo: ${f.effort ?? "—"}` : null,
+    `Hecho cuando: ${c.acceptance.join("; ")}.`,
+    `Caduca el ${c.expiresAt.slice(0, 10)} si sigue sin empezar. Hallazgo ${c.findingType}, ${c.autonomy}, carril ${c.lane}.`,
+  ].filter((l): l is string => l !== null);
   return [
+    "### Quién",
     who,
     "",
-    `**Qué pasa:** ${f.what ?? c.objective}`,
-    `**Objetivo:** ${op.goal}.`,
-    `**Qué hay que hacer:** ${f.todo ?? op.todo}`,
-    f.verify ? `**Cómo comprobar que está bien:** ${f.verify}` : null,
-    c.urls.length ? `**Dónde:** ${c.urls.slice(0, 5).join(", ")}` : null,
-    f.severity || f.effort ? `**Gravedad:** ${f.severity ?? "—"} · **Esfuerzo:** ${f.effort ?? "—"}` : null,
+    "### Qué pasa",
+    f.plain ?? f.what ?? c.objective,
     "",
-    `Hecho cuando: ${c.acceptance.join("; ")}.`,
-    `Caduca el ${c.expiresAt.slice(0, 10)} si sigue sin empezar. (Hallazgo ${c.findingType}, ${c.autonomy}, carril ${c.lane}.)`,
-  ]
-    .filter((l): l is string => l !== null)
-    .join("\n");
+    "### Para qué sirve",
+    `${op.goal.charAt(0).toUpperCase()}${op.goal.slice(1)}.`,
+    "",
+    "### Qué hay que hacer",
+    steps,
+    ...(f.verify ? ["", "### Cómo sabes que ya está", f.verify] : []),
+    "",
+    "### Detalle técnico",
+    tech.join("\n"),
+  ].join("\n");
 }

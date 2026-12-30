@@ -30,6 +30,11 @@ export type DeliveryAction =
 
 const HUELLA = /huella/i;
 
+/** Misma forma que las demás tareas («### …»): Órbita la pinta por bloques. */
+export function brief(who: string, what: string, goal: string, todo: string, check: string): string {
+  return ["### Quién", who, "", "### Qué pasa", what, "", "### Para qué sirve", goal, "", "### Qué hay que hacer", todo, "", "### Cómo sabes que ya está", check].join("\n");
+}
+
 /** Qué tareas abrir o cerrar según el estado. Puro. `open` son las tareas abiertas de la actividad (id y título). */
 export function planDelivery(state: DeliveryState, open: { id: string; title: string }[]): DeliveryAction[] {
   const actions: DeliveryAction[] = [];
@@ -44,7 +49,13 @@ export function planDelivery(state: DeliveryState, open: { id: string; title: st
         title: CI_TITLE,
         priority: "urgent",
         labels: LABELS,
-        description: `**Lo hace la IA** y abre un PR. Tú no tienes que hacer nada.\n\n**Qué pasa:** la CI de main de wedding-invite-2 falla en ${ci.sha?.slice(0, 7) ?? "el último commit"} (${ci.url}). Lo que dice: ${ci.excerpt || "sin detalle"}\n**Objetivo:** que main vuelva a verde; mientras siga en rojo no se despliega nada.\n**Qué hay que hacer:** la IA encuentra el error y lo corrige con el cambio más pequeño.\n\nHecho cuando: la CI de main está en verde (esta tarea se cierra sola).`,
+        description: brief(
+          "**Lo hace la IA** y abre un PR. Tú no tienes que hacer nada.",
+          `Las comprobaciones automáticas de la web (la «CI») fallan en ${ci.sha?.slice(0, 7) ?? "el último cambio"}. Mientras fallen, no se puede publicar nada nuevo en miwebdeboda.com.`,
+          "Que se pueda volver a publicar.",
+          "La IA busca el error y lo corrige con el cambio más pequeño posible.",
+          `La CI de main está en verde (esta tarea se cierra sola). Run: ${ci.url}. Lo que dice: ${ci.excerpt || "sin detalle"}`,
+        ),
         aiPrompt: `La CI de main de wedding-invite-2 está en rojo (${ci.url}) y bloquea los despliegues. Encuentra el error, corrígelo con el cambio más pequeño posible (si es un test que se ha quedado viejo, arregla el test; si es el código, el código), compruébalo en local y guarda con un commit. Lo que dice la CI: ${ci.excerpt || "mira el log del run"}`,
       });
   } else if (ci?.conclusion === "success") close((t) => t === CI_TITLE);
@@ -60,7 +71,16 @@ export function planDelivery(state: DeliveryState, open: { id: string; title: st
           title,
           priority: "high",
           labels: LABELS,
-          description: `**Te toca a ti.** Las huellas solo las firma el fundador.\n\n**Qué pasa:** el despliegue de ${sha.slice(0, 7)} está parado porque el commit toca ficheros protegidos.\n**Objetivo:** que lo fusionado llegue a producción.\n**Qué hay que hacer:**\n1. \`cd ~/Projects/infra/miwebdeboda-deploy && bash scripts/aprobar.sh huella ${sha}\`\n2. Nada más: el despliegue sale solo.\n\nHecho cuando: el despliegue termina en verde (esta tarea se cierra sola).`,
+          description: brief(
+            "**Te toca a ti.** Las huellas solo las firmas tú: es la llave que deja publicar cambios en ficheros delicados.",
+            `Hay cambios listos para publicarse en miwebdeboda.com, pero tocan ficheros protegidos y esperan tu firma.`,
+            "Que esos cambios lleguen a la web.",
+            `1. Abre la app Terminal.
+2. Pega esto y pulsa Enter: \`cd ~/Projects/infra/miwebdeboda-deploy && bash scripts/aprobar.sh huella ${sha}\`
+3. Si te pide confirmar, escribe «s» y Enter.
+4. Ya está: la publicación sale sola en unos minutos.`,
+            `La tarea se cierra sola cuando la publicación termina bien (commit ${sha.slice(0, 7)}).`,
+          ),
         });
       close((t) => t.startsWith(HUELLA_PREFIX) && t !== title);
     } else if (!(ci?.conclusion === "failure" && /CI de main/i.test(d.excerpt)) && !has((t) => t === DEPLOY_TITLE).length) {
@@ -70,7 +90,13 @@ export function planDelivery(state: DeliveryState, open: { id: string; title: st
         title: DEPLOY_TITLE,
         priority: "high",
         labels: LABELS,
-        description: `**Lo investiga la IA.** Tú no tienes que hacer nada.\n\n**Qué pasa:** el último despliegue ha fallado (${d.url}). Lo que dice: ${d.excerpt || "sin detalle"}\n**Objetivo:** que lo fusionado llegue a producción.\n**Qué hay que hacer:** la IA mira el paso en rojo; si es del código lo arregla con un PR, y si es de la plataforma deja en un comentario qué ha pasado.\n\nHecho cuando: un despliegue termina en verde (esta tarea se cierra sola).`,
+        description: brief(
+          "**Lo investiga la IA.** Tú no tienes que hacer nada.",
+          "La última publicación de la web en producción ha fallado: los cambios nuevos no están en miwebdeboda.com.",
+          "Que lo último que se ha hecho llegue a la web.",
+          "La IA mira qué paso falló. Si es del código, lo arregla con un PR; si es de la plataforma (Vercel, red), lo explica en un comentario.",
+          `La tarea se cierra sola cuando una publicación termina bien. Run: ${d.url}. Lo que dice: ${d.excerpt || "sin detalle"}`,
+        ),
         aiPrompt: `El último despliegue a producción de miwebdeboda.com ha fallado (${d.url}). Lo que dice: ${d.excerpt || "mira el log del run con gh run view --log-failed"}. Si el fallo es del código de wedding-invite-2, corrígelo con el cambio más pequeño, compruébalo en local y guarda con un commit. Si es de la plataforma (red, Vercel, cuota), no cambies código: explica en el comentario final qué ha pasado y si basta con relanzarlo.`,
       });
     }
