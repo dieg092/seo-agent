@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { prisma } from "../db";
-import { listOpenTasks } from "../bridge/orbitaCli";
+import { addPlainTask, listOpenTasks, markTaskDone } from "../bridge/orbitaCli";
+import { planDelivery, readDeliveryState } from "./deliveryWatch";
 import { buildSnapshot, latestReview, parseOpenPrs, type OpenPr } from "./buildSnapshot";
 
 const REVIEWS_DIR = process.env.WEEKLY_REVIEWS_DIR ?? join(homedir(), "Projects/production/miwebdeboda/tareas/revisiones");
@@ -22,7 +23,24 @@ function openAiPrs(): OpenPr[] {
   }
 }
 
+/** Abre o cierra las tareas de lo que frena los despliegues (CI de main, huella, despliegue fallido). */
+async function watchDelivery(): Promise<boolean> {
+  try {
+    const actions = planDelivery(readDeliveryState(), await listOpenTasks());
+    for (const a of actions) {
+      if (a.kind === "add") await addPlainTask(a);
+      else await markTaskDone(a.id);
+      console.log(`  entregas: ${a.kind === "add" ? "abre" : "cierra"} «${a.title}»`);
+    }
+    return actions.length > 0;
+  } catch (error) {
+    console.error("vigilante de entregas:", String(error).slice(0, 300));
+    return false;
+  }
+}
+
 export async function refreshProjectStatus(): Promise<number> {
+  await watchDelivery();
   const data = buildSnapshot(await listOpenTasks(), latestReview(REVIEWS_DIR), new Date(), openAiPrs());
   const json = JSON.parse(JSON.stringify(data));
   await prisma.projectStatusSnapshot.upsert({ where: { id: "global" }, create: { id: "global", data: json }, update: { data: json } });
