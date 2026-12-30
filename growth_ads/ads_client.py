@@ -21,11 +21,6 @@ def client(login=True):
         "refresh_token": tok["refresh_token"],
         "use_proto_plus": True,
     }
-    # Token de desarrollador (Centro de API de la MCC). Sin él la API va con acceso de exploración,
-    # que no permite el Planificador de palabras clave.
-    dev = env().get("GOOGLE_ADS_DEVELOPER_TOKEN", "").strip()
-    if dev:
-        cfg["developer_token"] = dev
     if login:
         cfg["login_customer_id"] = env()["GOOGLE_ADS_LOGIN_CUSTOMER_ID"]
     return GoogleAdsClient.load_from_dict(cfg)
