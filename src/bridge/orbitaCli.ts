@@ -29,6 +29,8 @@ export interface OrbitaClient {
     auto?: boolean;
     /** Tarea de IA que empieza sin esperar al fundador («aprobada sola», con el cupo diario de Órbita). No cambia la fusión. */
     approved?: boolean;
+    /** Proyecto de Órbita dentro de la actividad (por nombre, p. ej. «Socios»). */
+    project?: string;
   }): Promise<{ id: string; created: boolean }>;
   comment(id: string, text: string): Promise<void>;
   cancelIfTodo(id: string, reason: string): Promise<boolean>;
@@ -78,6 +80,7 @@ export const orbitaCli: OrbitaClient = {
       "--json",
       ...(input.aiPrompt ? ["--ia", "--prompt", input.aiPrompt] : []),
       ...(input.auto ? ["--auto"] : []),
+      ...(input.project ? ["--proyecto", input.project] : []),
       ...(input.approved && input.aiPrompt && !input.auto ? ["--aprobada"] : []),
     ];
     const r = await run(args);
